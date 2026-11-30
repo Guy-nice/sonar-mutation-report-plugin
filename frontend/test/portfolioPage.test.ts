@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderPortfolioPage } from '../src/ui/portfolioPage';
-import { FakeData } from './fixtures';
+import { FakeData, NOW, improved, noData, project } from './fixtures';
 
 let root: HTMLElement;
 beforeEach(() => {
@@ -106,3 +106,97 @@ describe('portfolio breakdown page', () => {
     expect(root.querySelector('.md-fail')?.textContent).toContain('HTTP 403');
   });
 });
+
+/** A portfolio like CXIA on sonartest: coverage on main for every project, mutation data only on one project's pull request. */
+function cxia(): FakeData {
+  const d = new FakeData([
+    project('sidekick', [improved('24', 70, 100, 600, { hours: 24 * 20 })]),
+    project('billing', [noData('5')]),
+    project('idle', []),
+  ]);
+  d.breakdown = {
+    name: 'CXIA',
+    rows: ['sidekick', 'billing', 'idle'].map((k) => ({ key: k, name: k, measures: { lines_to_cover: 100, uncovered_lines: 10, conditions_to_cover: 20, uncovered_conditions: 10, ncloc: 400 } })),
+  };
+  return d;
+}
+const mountCxia = async (d = cxia()) => { await renderPortfolioPage(root, d, 'CXIA', () => NOW); return d; };
+const prRows = () => [...root.querySelectorAll('tbody tr[data-project]')].map((r) => r.getAttribute('data-project'));
+
+describe('pull request data on the portfolio page (mutation lives on pull requests, not on main)', () => {
+  it('tells the manager why the main-branch mutation columns are empty, and links to the pull request view', async () => {
+    await mountCxia();
+    expect(root.querySelector('[data-note="no-main-mutation"]')?.textContent).toContain('No project here has mutation data on its main branch');
+    (root.querySelector('[data-action="to-prs"]') as HTMLElement).click();
+    expect(root.querySelector('[data-scope="prs"]')!.classList.contains('on')).toBe(true);
+  });
+
+  it('shows the adoption summary: how many active projects use mutation testing', async () => {
+    await mountCxia();
+    const card = root.querySelector('[data-card="adoption"]')!;
+    expect(card.textContent).toContain('1 of 2 active components use mutation testing'); // sidekick uses it, billing is active without data, idle has no PR
+    expect(card.textContent).not.toContain('partial');
+  });
+
+  it('marks the adoption numbers partial while the pull requests are still loading', async () => {
+    const d = cxia();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const orig = d.loadProject.bind(d);
+    d.loadProject = async (p) => { await gate; return orig(p); };
+    const done = renderPortfolioPage(root, d, 'CXIA', () => NOW);
+    await vi.waitFor(() => expect(root.querySelector('[data-card="adoption"]')?.textContent).toContain('partial - still loading'));
+    release();
+    await done;
+    expect(root.querySelector('[data-card="adoption"]')?.textContent).not.toContain('partial');
+  });
+
+  it('lists only the projects with mutation data on a pull request, with the latest pull request and its numbers', async () => {
+    await mountCxia();
+    (root.querySelector('[data-scope="prs"]') as HTMLElement).click();
+    expect(prRows()).toEqual(['sidekick']);
+    const cell = (c: string) => root.querySelector(`tr[data-project="sidekick"] [data-col="${c}"]`)?.textContent ?? '';
+    expect(cell('pr')).toBe('#24');
+    expect(cell('before')).toBe('70.0%');
+    expect(cell('after')).toBe('100.0%');
+    expect(cell('prs')).toBe('1');
+    expect(root.querySelector('[data-note="hidden"]')?.textContent).toContain('2 of 3 projects have no pull request with mutation data');
+    expect(root.querySelector('[data-note="hidden"]')?.textContent).toContain('are not listed');
+  });
+
+  it('the total is the score of all the latest pull requests together (killed / total), not an average', async () => {
+    const d = new FakeData([
+      project('a', [improved('1', 40, 90, 60, { measures: { new_mutation_score: 90, new_mutation_total: 100, new_mutation_killed: 90, new_mutation_survived: 10, new_mutation_no_coverage: 0 } })]),
+      project('b', [improved('2', 40, 50, 60, { measures: { new_mutation_score: 50, new_mutation_total: 10, new_mutation_killed: 5, new_mutation_survived: 5, new_mutation_no_coverage: 0 } })]),
+    ]);
+    d.breakdown = { name: 'T', rows: ['a', 'b'].map((k) => ({ key: k, name: k, measures: { lines_to_cover: 10, uncovered_lines: 0 } })) };
+    await renderPortfolioPage(root, d, 'T', () => NOW);
+    (root.querySelector('[data-scope="prs"]') as HTMLElement).click();
+    expect(root.querySelector('tr[data-row="total"] [data-col="after"]')?.textContent).toBe('86.4%'); // 95 / 110, not (90 + 50) / 2
+    expect(root.querySelector('tr[data-row="total"] [data-col="survived"]')?.textContent).toBe('15');
+  });
+
+  it('says so when no project has a pull request with mutation data', async () => {
+    const d = new FakeData([project('a', [noData('1')])]);
+    d.breakdown = { name: 'T', rows: [{ key: 'a', name: 'a', measures: { lines_to_cover: 10, uncovered_lines: 0 } }] };
+    await renderPortfolioPage(root, d, 'T', () => NOW);
+    (root.querySelector('[data-scope="prs"]') as HTMLElement).click();
+    expect(root.querySelector('[data-note="no-pr-data"]')).not.toBeNull();
+  });
+
+  it('a project that cannot be loaded is not counted as active, and does not stop the page', async () => {
+    const d = cxia();
+    const orig = d.loadProject.bind(d);
+    d.loadProject = async (p) => { if (p.key === 'billing') throw new Error('HTTP 500'); return orig(p); };
+    await mountCxia(d);
+    expect(root.querySelector('[data-card="adoption"]')?.textContent).toContain('1 of 1 active components use mutation testing');
+  });
+
+  it('does not show the "no main mutation" note when a project has main-branch mutation data', async () => {
+    const d = cxia();
+    d.breakdown.rows[0].measures.mutation_total = 10;
+    await mountCxia(d);
+    expect(root.querySelector('[data-note="no-main-mutation"]')).toBeNull();
+  });
+});
+

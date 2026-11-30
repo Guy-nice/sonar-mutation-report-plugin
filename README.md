@@ -7,7 +7,7 @@ The plugin **runs no mutation testing** and knows nothing about languages. An ex
 mutation tools (Stryker, PIT, mutmut, ...), improves the tests, and writes one JSON report. During the
 normal Sonar scan the plugin reads that file and publishes its numbers.
 
-> **Status: v1.2.1 (portfolio breakdown, safer scans).** v0.2.0's full metric set (per-file measures with
+> **Status: v1.3.0 (portfolio breakdown with pull request data, safer scans).** v0.2.0's full metric set (per-file measures with
 > folder/project aggregation, new-code variants, per-language measures, survivor issues) plus two read-only
 > dashboard pages for pull requests (see "Dashboard"). v0.4.0 shows what the agent changed: the score before and
 > after, the time it took and the scan date. v1.1.0 groups the overview by Sonar Portfolio, lists only live
@@ -129,7 +129,15 @@ Sonar does not reliably say whether a PR is still open, so "open" means "analyze
 ### Breakdown page (v1.2.0)
 
 On a Sonar Portfolio or sub-portfolio, **More > Mutation breakdown** lists its projects (sub-portfolios included) with
-coverage and mutation columns side by side, for **Overall code** or **New code**. A total row sits on top.
+coverage and mutation columns side by side. Three views: **Overall code** and **New code** (Sonar's measures of each
+project's main branch, with a total row on top) and **Pull requests (30 days)**. An **adoption card** on top says how many
+active projects (a pull request in the last 30 days) use mutation testing.
+
+- **Where mutation data lives.** Mutation results are published mostly on pull request analyses, not on the main
+  branch. So on the main-branch views the mutation columns are often empty (the page says so). The **Pull requests**
+  view reads them: per project, its latest pull request with mutation data (score before and after, survived, no
+  coverage, scan date). Its total score is killed / total over those pull requests, not an average. Projects with no
+  such pull request are counted, not listed.
 
 - **Totals are sums, not averages**: coverage = (covered lines + covered conditions) / (lines + conditions to cover), as Sonar computes it; score = killed / total over all projects, so a
   big project weighs more than a small one and the total matches what Sonar itself shows.
@@ -378,6 +386,7 @@ server runs: Administration > Marketplace > Installed, or `GET /api/plugins/inst
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.3.0 | 2026-11-30 | **Portfolio breakdown: a Pull requests (30 days) view and an adoption summary.** Mutation results are published mostly on pull requests, not on the main branch, so on a portfolio like CXIA (64 projects) every main-branch mutation column was empty. The new view lists each project's latest pull request with mutation data (score before and after, survived, no coverage, scan date), with a weighted total, and the adoption card shows how many active projects use mutation testing. The Overall and New code views say why their mutation columns are empty and link to it. |
 | 1.2.1 | 2026-11-30 | **Fix: the breakdown page's Coverage column counted lines only** (72.7% on a portfolio where Sonar shows 69.3%). It now uses Sonar's own formula: covered lines and covered branch conditions / lines and conditions to cover, so a portfolio total matches Sonar's portfolio page. |
 | 1.2.0 | 2026-11-26 | **Breakdown page on a Sonar Portfolio** (More > Mutation breakdown): a row per project and a weighted total, Overall code or New code, columns from a registry (coverage, mutation reach, mutation score, test strength, survived, no coverage); the mutation score is greyed out under 5% reach. **Fix: the overview listed 1 of 49 portfolios on a large server** (it now reads `components/search` first). **The "overall" mutation measures are named "(changed files)"**: they cover the files a run changed, not the whole repository. **Guard: a scan marked `sonar.mutation.source=agent` and `sonar.mutation.scope=diff` is refused when it would be stored as the main branch.** |
 | 1.1.0 | 2026-11-25 | Overview: grouped by Sonar Portfolio (team structure, not the mutation property); live components only; adoption summary (active vs using mutation, overall and per portfolio); loading progress with a partial mark and a ready mark; components with no recent pull request are not re-checked for a day. Project page: component row and PR table on top, link back to the overview. |
