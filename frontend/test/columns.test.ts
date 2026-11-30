@@ -4,6 +4,12 @@ import { COLUMNS, MIN_REACH_PCT, allInputKeys, isSample, sumMeasures } from '../
 const col = (id: string) => COLUMNS.find((c) => c.id === id)!;
 
 describe('column values are ratios of sums', () => {
+  it("coverage is Sonar's: covered lines and covered conditions over lines and conditions to cover (not lines alone)", () => {
+    // CXIA on sonartest: lines alone gave 72.7%, Sonar's own portfolio coverage is 69.3%.
+    const cxia = { lines_to_cover: 87598, uncovered_lines: 23938, conditions_to_cover: 30277, uncovered_conditions: 12272 };
+    expect(col('coverage').value(cxia, 'overall')).toBeCloseTo(69.3, 1);
+    expect(col('coverage').value({ new_lines_to_cover: 40, new_uncovered_lines: 10, new_conditions_to_cover: 10, new_uncovered_conditions: 10 }, 'new')).toBe(60);
+  });
   it('coverage = covered / lines to cover, overall and new', () => {
     expect(col('coverage').value({ lines_to_cover: 200, uncovered_lines: 50 }, 'overall')).toBe(75);
     expect(col('coverage').value({ new_lines_to_cover: 40, new_uncovered_lines: 10 }, 'new')).toBe(75);

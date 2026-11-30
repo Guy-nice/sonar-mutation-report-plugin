@@ -33,12 +33,16 @@ const ratio = (num: number | undefined, den: number | undefined): number | null 
 export const COLUMNS: Column[] = [
   {
     id: 'coverage', label: 'Coverage', format: 'pct',
-    help: 'Covered share of the lines to cover (Sonar). Overall code or new code.',
-    inputs: (sc) => [`${p(sc)}lines_to_cover`, `${p(sc)}uncovered_lines`],
+    help: "Sonar's coverage: covered lines and covered branch conditions / lines and conditions to cover. Overall code or new code.",
+    inputs: (sc) => [`${p(sc)}lines_to_cover`, `${p(sc)}uncovered_lines`, `${p(sc)}conditions_to_cover`, `${p(sc)}uncovered_conditions`],
     value: (s, sc) => {
       const lines = s[`${p(sc)}lines_to_cover`];
-      const open = s[`${p(sc)}uncovered_lines`];
-      return lines === undefined || open === undefined ? null : ratio(lines - open, lines);
+      const openLines = s[`${p(sc)}uncovered_lines`];
+      if (lines === undefined || openLines === undefined) return null;
+      // Sonar counts branch conditions too: a project without any has none to cover.
+      const conditions = s[`${p(sc)}conditions_to_cover`] ?? 0;
+      const openConditions = s[`${p(sc)}uncovered_conditions`] ?? 0;
+      return ratio(lines - openLines + (conditions - openConditions), lines + conditions);
     },
   },
   {

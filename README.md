@@ -7,7 +7,7 @@ The plugin **runs no mutation testing** and knows nothing about languages. An ex
 mutation tools (Stryker, PIT, mutmut, ...), improves the tests, and writes one JSON report. During the
 normal Sonar scan the plugin reads that file and publishes its numbers.
 
-> **Status: v1.2.0 (portfolio breakdown, safer scans).** v0.2.0's full metric set (per-file measures with
+> **Status: v1.2.1 (portfolio breakdown, safer scans).** v0.2.0's full metric set (per-file measures with
 > folder/project aggregation, new-code variants, per-language measures, survivor issues) plus two read-only
 > dashboard pages for pull requests (see "Dashboard"). v0.4.0 shows what the agent changed: the score before and
 > after, the time it took and the scan date. v1.1.0 groups the overview by Sonar Portfolio, lists only live
@@ -131,7 +131,7 @@ Sonar does not reliably say whether a PR is still open, so "open" means "analyze
 On a Sonar Portfolio or sub-portfolio, **More > Mutation breakdown** lists its projects (sub-portfolios included) with
 coverage and mutation columns side by side, for **Overall code** or **New code**. A total row sits on top.
 
-- **Totals are sums, not averages**: coverage = covered / lines to cover, score = killed / total over all projects, so a
+- **Totals are sums, not averages**: coverage = (covered lines + covered conditions) / (lines + conditions to cover), as Sonar computes it; score = killed / total over all projects, so a
   big project weighs more than a small one and the total matches what Sonar itself shows.
 - **Mutation reach** = analyzable lines of the mutated files / lines of code (new code: / new lines). Mutation data comes
   from the files that pull requests changed, so the reach is usually small. A mutation score or test strength with a
@@ -378,6 +378,7 @@ server runs: Administration > Marketplace > Installed, or `GET /api/plugins/inst
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.2.1 | 2026-11-30 | **Fix: the breakdown page's Coverage column counted lines only** (72.7% on a portfolio where Sonar shows 69.3%). It now uses Sonar's own formula: covered lines and covered branch conditions / lines and conditions to cover, so a portfolio total matches Sonar's portfolio page. |
 | 1.2.0 | 2026-11-26 | **Breakdown page on a Sonar Portfolio** (More > Mutation breakdown): a row per project and a weighted total, Overall code or New code, columns from a registry (coverage, mutation reach, mutation score, test strength, survived, no coverage); the mutation score is greyed out under 5% reach. **Fix: the overview listed 1 of 49 portfolios on a large server** (it now reads `components/search` first). **The "overall" mutation measures are named "(changed files)"**: they cover the files a run changed, not the whole repository. **Guard: a scan marked `sonar.mutation.source=agent` and `sonar.mutation.scope=diff` is refused when it would be stored as the main branch.** |
 | 1.1.0 | 2026-11-25 | Overview: grouped by Sonar Portfolio (team structure, not the mutation property); live components only; adoption summary (active vs using mutation, overall and per portfolio); loading progress with a partial mark and a ready mark; components with no recent pull request are not re-checked for a day. Project page: component row and PR table on top, link back to the overview. |
 | 1.0.1 | 2026-11-24 | Fix: multi-module Maven/Gradle builds failed with "Can not add the same measure twice". The sensor now runs once per analysis (project sensor). A relative `sonar.mutation.reportPath` resolves against the root project directory. The property must be set at root level: set only in a submodule, the sensor is skipped. |
