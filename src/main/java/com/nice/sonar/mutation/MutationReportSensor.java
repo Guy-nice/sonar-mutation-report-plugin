@@ -6,8 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
-import org.sonar.api.batch.fs.FilePredicates;
 import org.sonar.api.batch.fs.InputComponent;
 import org.sonar.api.batch.fs.InputFile;
 import org.sonar.api.batch.rule.Severity;
@@ -155,11 +155,45 @@ public class MutationReportSensor implements ProjectSensor {
     return a == null ? b : (b == null ? a : Integer.valueOf(a + b));
   }
 
+  /**
+   * Finds the analysis file for a path in the report. An exact path match comes first. A report written on Windows can
+   * differ in letter case (the file system does not care), so a case-insensitive match is the second try. Two files that
+   * differ only in case are never guessed.
+   */
+  static final class FileLookup {
+    private final SensorContext context;
+    private Map<String, InputFile> byLowerCase;
+
+    FileLookup(SensorContext context) {
+      this.context = context;
+    }
+
+    InputFile find(String path) {
+      InputFile exact = context.fileSystem().inputFile(context.fileSystem().predicates().hasPath(path));
+      if (exact != null) {
+        return exact;
+      }
+      if (byLowerCase == null) {
+        byLowerCase = new HashMap<>();
+        for (InputFile f : context.fileSystem().inputFiles(context.fileSystem().predicates().all())) {
+          // A null value marks a case clash: no guess.
+          byLowerCase.merge(key(f.relativePath()), f, (a, b) -> null);
+        }
+      }
+      return byLowerCase.get(key(path));
+    }
+
+    private static String key(String path) {
+      String p = path.replace('\\', '/');
+      return (p.startsWith("./") ? p.substring(2) : p).toLowerCase(Locale.ROOT);
+    }
+  }
+
   private static int publishFiles(SensorContext context, Report report) {
-    FilePredicates predicates = context.fileSystem().predicates();
+    FileLookup lookup = new FileLookup(context);
     int published = 0;
     for (Map.Entry<String, Report.FileEntry> e : report.files.entrySet()) {
-      InputFile file = context.fileSystem().inputFile(predicates.hasPath(e.getKey()));
+      InputFile file = lookup.find(e.getKey());
       if (file == null) {
         LOG.debug("Mutation Report: {} is not part of the analysis, skipped", e.getKey());
         continue;
@@ -172,6 +206,11 @@ public class MutationReportSensor implements ProjectSensor {
         saveHelpers(context, file, report.summary.changed, entry.changedLines, MutationMetrics.Scope.NEW);
       }
       published++;
+    }
+    if (published == 0 && !report.files.isEmpty()) {
+      LOG.warn("Mutation Report: none of the {} files in the report is part of the analysis (first: {}). Check that the "
+          + "report paths are relative to the project base directory.", report.files.size(),
+          report.files.keySet().iterator().next());
     }
     return published;
   }
@@ -218,7 +257,7 @@ public class MutationReportSensor implements ProjectSensor {
   }
 
   private static int publishIssues(SensorContext context, Report report) {
-    FilePredicates predicates = context.fileSystem().predicates();
+    FileLookup lookup = new FileLookup(context);
     int created = 0;
     if (!report.mutants.isEmpty()) {
       registerRule(context, "survived", "Mutant survived the tests",
@@ -228,7 +267,7 @@ public class MutationReportSensor implements ProjectSensor {
           "A mutation testing run could not execute this line from any test. Add a test that reaches it.");
     }
     for (Report.Mutant m : report.mutants) {
-      InputFile file = context.fileSystem().inputFile(predicates.hasPath(m.file));
+      InputFile file = lookup.find(m.file);
       if (file == null || m.line < 1 || m.line > file.lines()) {
         continue;
       }

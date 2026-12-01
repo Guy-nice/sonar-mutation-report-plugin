@@ -156,6 +156,43 @@ class MutationReportSensorTest {
         .containsExactlyInAnyOrder("survived", "no-coverage");
   }
 
+  private static String fileReport(String path) {
+    return "{\"schemaVersion\":1,\"summary\":{\"overall\":{\"total\":4,\"killed\":3,\"survived\":1}},"
+        + "\"files\":{\"" + path.replace("\\", "\\\\") + "\":{\"language\":\"typescript\",\"lines\":50,"
+        + "\"overall\":{\"total\":4,\"killed\":3,\"survived\":1}}},"
+        + "\"mutants\":[{\"file\":\"" + path.replace("\\", "\\\\") + "\",\"line\":3,\"operator\":\"X\",\"status\":\"SURVIVED\"}]}";
+  }
+
+  @Test
+  void matchesPathsThatDifferInLetterCaseOrUseWindowsStyle() throws IOException {
+    for (String path : new String[] {"SRC/A.ts", "Src\\a.ts", ".\\src\\a.ts", "./src/a.ts"}) {
+      setUp();
+      report(fileReport(path));
+      new MutationReportSensor().execute(context);
+      assertThat(fileInt("src/a.ts", "mutation_total")).as(path).isEqualTo(4);
+      assertThat(context.allExternalIssues()).as(path).hasSize(1);
+    }
+  }
+
+  @Test
+  void doesNotGuessBetweenTwoFilesThatDifferOnlyInCase() throws IOException {
+    context.fileSystem().add(new TestInputFileBuilder("p", "src/A.ts").setModuleBaseDir(dir)
+        .setLines(50).setOriginalLineEndOffsets(new int[50]).setOriginalLineStartOffsets(new int[50])
+        .setContents("x\n".repeat(50)).build());
+    report(fileReport("SRC/a.TS"));
+    new MutationReportSensor().execute(context);
+    assertThat(fileInt("src/a.ts", "mutation_total")).isNull();
+    assertThat(fileInt("src/A.ts", "mutation_total")).isNull();
+  }
+
+  @Test
+  void aReportWhoseFilesAllMissTheAnalysisStillPublishesTheProjectAndWarns() throws IOException {
+    report(fileReport("other/place.ts"));
+    new MutationReportSensor().execute(context);
+    assertThat(projectInt("mutation_total")).isEqualTo(4);
+    assertThat(context.allExternalIssues()).isEmpty();
+  }
+
   @Test
   void aMissingReportIsAWarningNotAFailure() {
     context.settings().setProperty(MutationReportSensor.REPORT_PATH, ".sonar/nope.json");
