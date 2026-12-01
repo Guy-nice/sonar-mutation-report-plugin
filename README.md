@@ -7,12 +7,11 @@ The plugin **runs no mutation testing** and knows nothing about languages. An ex
 mutation tools (Stryker, PIT, mutmut, ...), improves the tests, and writes one JSON report. During the
 normal Sonar scan the plugin reads that file and publishes its numbers.
 
-> **Status: v1.4.0 (real quality gate and whole-project columns on the overview).** v0.2.0's full metric set (per-file measures with
-> folder/project aggregation, new-code variants, per-language measures, survivor issues) plus two read-only
-> dashboard pages for pull requests (see "Dashboard"). v0.4.0 shows what the agent changed: the score before and
-> after, the time it took and the scan date. v1.1.0 groups the overview by Sonar Portfolio, lists only live
-> components and adds an adoption summary. v1.2.0 adds a breakdown page on every Sonar Portfolio (coverage and mutation side by side) and refuses a changed-lines-only scan on a main branch. Verified on a local SonarQube 26.1 and, with
-> mock pull request analyses, on sonartest (see "Verification"). Tested over time across multiple repositories.
+> **Status: v1.4.0, ready for production (Sonar 2026.1.x).** The plugin publishes the mutation report as Sonar
+> measures, raises survivors as issues, and adds three read-only pages: the **Mutation overview** (managers), the
+> **Mutation** project page, and the **Mutation breakdown** tab on every Sonar Portfolio. Since 1.4.0 the pages
+> show the project's real quality gate and the whole project (coverage and main-branch mutation score). See
+> "Version history" for each release and "Verification" for what was tested and what was not.
 
 ## Why a plugin
 
@@ -205,27 +204,43 @@ with data. Design: `docs/specs/2026-10-05-mutation-dashboard-design.md`. Archite
 
 - Built against Sonar plugin API **10.11.0.2468**, Java 17 bytecode. Target server: self-hosted SonarQube
   Server **2026.1.x and later**.
-- Tested: local SonarQube **26.1.0.118079** (unit tests plus a real scan, see "Verification"). Not yet
-  tested on sonartest.
-- Scanner side: any scanner that loads server plugins (SonarScanner CLI, Maven, Gradle, Jenkins).
+- Tested: sonartest (SonarQube Server **2026.1.2** Enterprise) and a local SonarQube **26.1.0.118079**
+  (Community). The Portfolio breakdown tab needs Enterprise Edition or higher. Pull request data needs Developer
+  Edition or higher. On Community the pages show a clear note instead.
+- Scanner side: any scanner that loads server plugins. Tested: SonarScanner CLI, Maven (multi-module), SonarScanner
+  for .NET (3 projects), CLI `sonar.modules`. Not tested: the Sonar Gradle plugin and a Windows runner.
+- Browsers: the pages are plain DOM and run in the Sonar web app (Chrome, Edge, Firefox).
+- Users: the pages read the Sonar web API with the viewer's own session. A user sees only the projects and
+  portfolios Sonar lets them browse. The plugin needs no setting, no token and no database change.
 
-## For the Sonar admin: install on sonartest
+## For the Sonar admin: install or upgrade
 
-1. Download `sonar-mutation-report-plugin-<version>.jar` from the project's GitHub releases.
-2. Verify the checksum:
+The metric keys have not changed since 1.0.0, so quality gates and history keep working on every upgrade. There is
+no database migration.
 
-       shasum -a 256 sonar-mutation-report-plugin-<version>.jar   # compare with the published .sha256
+1. Download both assets of the release from GitHub: `sonar-mutation-report-plugin-<version>.jar.abc` and
+   `sonar-mutation-report-plugin-<version>.jar.sha256`. The `.jar` file is published as `.jar.abc` because some
+   networks and mail filters block `.jar` files.
+2. Verify the checksum (it is the checksum of the file content, the same before and after the rename):
 
-3. Copy the jar into `<SONARQUBE_HOME>/extensions/plugins/` on the server (all nodes, if clustered).
-4. Restart SonarQube (remove any older mutation-report jar first).
-5. Confirm it loaded: Administration > Marketplace > Installed should list **Mutation Report**,
-   or `GET /api/plugins/installed` should contain key `mutationreport`.
-   If it is missing, check `<SONARQUBE_HOME>/logs/web.log` for lines mentioning `mutationreport`
-   (the most likely failure is an incompatible plugin API version).
+       shasum -a 256 sonar-mutation-report-plugin-<version>.jar.abc   # compare with the .sha256 file
 
-This is a **test server only** step. Do not install on sonar.nice.com until the checks below pass.
+3. Rename the file to `sonar-mutation-report-plugin-<version>.jar`.
+4. Remove any older mutation-report jar from `<SONARQUBE_HOME>/extensions/plugins/`. Copy the new jar there, on
+   **every node** if the server is clustered.
+5. Restart SonarQube.
+6. First install only: an administrator opens Sonar and accepts the plugin risk notice once.
+7. Confirm it loaded: Administration > Marketplace > Installed lists **Mutation Report**, or
+   `GET /api/plugins/installed` has key `mutationreport` with the version you installed. If it is missing, check
+   `<SONARQUBE_HOME>/logs/web.log` for lines with `mutationreport` (the most likely cause is an incompatible plugin
+   API version).
+8. Open **More > Mutation overview**. A portfolio's **More > Mutation breakdown** needs Enterprise Edition.
 
-To remove it: delete the jar from `extensions/plugins/` and restart.
+Rollback: remove the jar, copy the previous version, restart. Downgrade from 1.4.0 to 1.1.0 and back was tested:
+measures and gates stay.
+
+What changes for the teams: nothing, unless they want mutation data. A project opts in by setting
+`sonar.mutation.reportPath` (see below). A Sonar quality gate can use `new_mutation_score` and `mutation_score`.
 
 ## How a project uses it
 
@@ -384,7 +399,27 @@ sensor ran per module. With 1.0.1 the sensor runs once, publishes files and issu
 relative report path, and the quality gate is evaluated. Single-module scans give the same result as before
 (36 metrics on a file, 73.3 score, gate fails below 80).
 
-Still open: the dashboard with real agent runs on sonartest and a second Sonar version.
+Release test of 1.4.0 (2026-12-01; sonartest 2026.1.2 Enterprise and a throwaway local SonarQube 26.1; the test plan
+is in the repository owner's documents):
+- 55 Java tests, 235 frontend tests, and a CI job (`.github/workflows/test.yml`) on every pull request and push.
+- Real scans: valid, minimal, zero-mutant, unknown-field, unsupported-version, malformed, negative-count and
+  missing-file reports; paths with spaces, Unicode, backslashes, `./`, absolute and other letter case; Maven
+  multi-module (3 modules, one sensor run); .NET solution (3 projects); `sonar.modules`; pull request and named
+  branch scans; the main-branch guard in all combinations.
+- Cross-checks with Sonar: portfolio coverage equals Sonar's (69.3%, 64 projects); the Gate result of all 13 pull
+  requests of `qa-rm-testing-gates` equals Sonar's gate status; 41 portfolios listed.
+- Performance: 2,105 projects loaded in 69 s with at most 6 parallel calls; a 64-project portfolio in 2 s.
+- Upgrade 1.0.0, 1.1.0, 1.2.1, 1.3.0, 1.4.0, then downgrade to 1.1.0 and forward again: measures, gate and metric
+  keys kept.
+- The pages in a real Sonar UI (overview and project page on Community) and a pixel review at 1280, 1440, 1920
+  and 900 px.
+- Defects found and fixed in this cycle: Gate result checked a condition Sonar does not evaluate on a pull request;
+  the guard was case-sensitive; the table was cut at 1280 px; the project page used the agent threshold as the
+  gate; a negative total gave a misleading message; report paths in another letter case matched no file.
+
+Not tested: the Mutation breakdown tab inside a real Portfolio (SAML blocks the test browser), a Windows runner,
+the real .NET repository `cxone-open-rec-bot` PR 718, the Sonar Gradle plugin, a clustered install, and the agent
+and shared-action end-to-end runs on production.
 
 To repeat on any server: scan a project that sets `sonar.mutation.reportPath`, then check
 `GET /api/measures/component?component=<key>&metricKeys=mutation_score,new_mutation_score` and
@@ -411,9 +446,12 @@ server runs: Administration > Marketplace > Installed, or `GET /api/plugins/inst
 
 ## Build
 
-Requires JDK 17+ and Maven 3.9+.
+Requires JDK 17+, Maven 3.9+ and Node 22 (npm). `mvn package` runs `npm ci`, the frontend tests and the type
+check, builds the three page bundles, then runs the Java tests and packages the jar.
 
     mvn package        # jar in target/
+
+The frontend has a dev harness with fake data: `cd frontend && node build.mjs --dev`, then serve `frontend/dev/`.
 
 If Maven fails with a PKIX / certificate error behind a corporate proxy, let Java use the macOS
 keychain:
@@ -426,7 +464,11 @@ keychain:
   public keys held in a Sonar global setting. Phase 1 identity is the Sonar user token of whoever runs
   the scan, which proves who uploaded, not that the numbers are authentic.
 - Pull request changed-line filter for issues.
-- Automated integration tests on 2026.1.x and the next Sonar version.
+- Automated integration tests on 2026.1.x and the next Sonar version, including a Windows runner and the Sonar
+  Gradle plugin.
+- A true whole-repository mutation score. Today "Mutation score (main)" covers the files that mutation runs
+  changed, not the whole repository. A real number needs full-scope scans of the main branch.
+- Show the "not measured" statement count from the Go engine on the pages.
 
 ## License
 
