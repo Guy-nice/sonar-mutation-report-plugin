@@ -23,4 +23,5 @@ jobs:
       # Runs the Java tests, the frontend tests and the type check, then builds the jar.
       - run: mvn -B -ntp package
       - name: Jar is a Sonar plugin
-        run: unzip -p target/sonar-mutation-report-plugin-*.jar META-INF/MANIFEST.MF | grep -E "^Plugin-(Key|Version): "
+        run: |
+          unzip -p target/sonar-mutation-report-plugin-*.jar META-INF/MANIFEST.MF | grep -E "^Plugin-(Key|Version):"
