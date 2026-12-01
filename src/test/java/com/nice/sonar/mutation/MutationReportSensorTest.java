@@ -233,6 +233,17 @@ class MutationReportSensorTest {
   }
 
   @Test
+  void theAgentMarkIsReadWithoutRegardToCaseOrSpaces() throws IOException {
+    report("{\"schemaVersion\":1,\"summary\":{\"overall\":{\"total\":2,\"killed\":1}}}");
+    context.settings().setProperty(MutationReportSensor.SOURCE, " Agent ");
+    context.settings().setProperty(MutationReportSensor.SCOPE, "DIFF");
+    assertThatThrownBy(() -> new MutationReportSensor().execute(context))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("main branch");
+    assertThat(projectInt("mutation_total")).isNull();
+  }
+
+  @Test
   void allowsAnAgentDiffScopeScanOnAPullRequestOrANamedBranch() throws IOException {
     report("{\"schemaVersion\":1,\"summary\":{\"overall\":{\"total\":2,\"killed\":1}}}");
     context.settings().setProperty(MutationReportSensor.SOURCE, "agent");

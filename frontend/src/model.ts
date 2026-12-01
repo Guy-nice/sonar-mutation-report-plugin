@@ -130,7 +130,7 @@ export function gateStatus(s: ProjectSummary): GateStatus {
 /** "New code at least 80%, Changed files at least 70%", or null when the gate has no mutation condition. */
 export function gateScoreText(g: ProjectGate | null): string | null {
   if (!g) return null;
-  const parts = [g.newCode ? `New code \u2265 ${g.newCode.min}%` : null, g.overall ? `Changed files \u2265 ${g.overall.min}% (not checked on PRs)` : null].filter((x) => x !== null);
+  const parts = [g.newCode ? `New code \u2265 ${g.newCode.min}%` : null, g.overall ? `Main \u2265 ${g.overall.min}%` : null].filter((x) => x !== null);
   return parts.length ? parts.join(', ') : null;
 }
 

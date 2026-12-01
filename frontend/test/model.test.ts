@@ -301,8 +301,8 @@ describe('gateStatus: the real quality gate, mutation conditions only', () => {
 
 describe('gateScoreText', () => {
   it('names each condition with its lowest passing score', () => {
-    expect(gateScoreText(gate('G', 80, 70))).toBe('New code \u2265 80%, Changed files \u2265 70% (not checked on PRs)');
-    expect(gateScoreText(gate('G', null, 70.5))).toBe('Changed files \u2265 70.5% (not checked on PRs)');
+    expect(gateScoreText(gate('G', 80, 70))).toBe('New code \u2265 80%, Main \u2265 70%');
+    expect(gateScoreText(gate('G', null, 70.5))).toBe('Main \u2265 70.5%');
   });
   it('is null when there is no mutation condition or no gate', () => {
     expect(gateScoreText(gate('G', null, null))).toBeNull();

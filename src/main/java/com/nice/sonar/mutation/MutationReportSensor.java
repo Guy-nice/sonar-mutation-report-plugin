@@ -81,8 +81,8 @@ public class MutationReportSensor implements ProjectSensor {
    * there. Pull request and named-branch analyses are fine. CI scans do not carry the agent mark.
    */
   static void refuseDiffScopeOnMainBranch(SensorContext context) {
-    boolean agentDiffScan = "agent".equals(context.config().get(SOURCE).orElse(""))
-        && "diff".equals(context.config().get(SCOPE).orElse(""));
+    boolean agentDiffScan = "agent".equalsIgnoreCase(context.config().get(SOURCE).orElse("").trim())
+        && "diff".equalsIgnoreCase(context.config().get(SCOPE).orElse("").trim());
     boolean mainBranch = context.config().get("sonar.pullrequest.key").isEmpty()
         && context.config().get("sonar.branch.name").isEmpty();
     if (agentDiffScan && mainBranch) {

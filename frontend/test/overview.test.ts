@@ -497,7 +497,7 @@ describe('overview: real quality gate and the whole project', () => {
     ]));
     await flush();
     expect(cell('ok', 'gated')).toBe('Gated');
-    expect(cell('ok', 'gate-score')).toBe('New code \u2265 80%, Changed files \u2265 70% (not checked on PRs)');
+    expect(cell('ok', 'gate-score')).toBe('New code \u2265 80%, Main \u2265 70%');
     expect(cell('bad', 'gate-score')).toBe('New code \u2265 80%');
     expect(cell('ok', 'gate-result')).toBe('Pass');
     expect(cell('bad', 'gate-result')).toBe('Fail');

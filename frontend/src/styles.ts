@@ -16,7 +16,7 @@ export const CSS = `
 .md-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:18px 20px}
 .md-card h2{font-size:14px;font-weight:600;margin:0 0 22px}
 .md-card.wide{margin:0 0 28px}
-.md>.md-card{margin:0 0 28px}
+.md>.md-card{margin:0 0 28px;overflow-x:auto}
 .md-hbars{display:flex;flex-direction:column;gap:12px}
 .md-hbar{display:grid;grid-template-columns:150px 1fr 44px;gap:14px;align-items:center;font-size:13px}
 .md-hbar .n{color:#4a5568;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -40,7 +40,7 @@ export const CSS = `
 .md-table td{padding:16px 8px;border-bottom:1px solid #e2e8f0;white-space:nowrap}
 .md-table tbody tr:last-child td{border-bottom:0}
 .md-table th.num,.md-table td.num{text-align:right}
-.md-scroll{overflow-x:auto}.md-table.md-wide th{white-space:normal;vertical-align:bottom}.md-table.md-wide td[data-col="gate-score"]{white-space:normal;min-width:11em}
+.md-scroll{overflow-x:auto}.md-table.md-wide th,.md-table.md-wide td{padding-left:6px;padding-right:6px}.md-table.md-wide th{white-space:normal;vertical-align:bottom}.md-table.md-wide td[data-col="gate-score"]{white-space:normal;min-width:9em}
 .md-table th.desc::after{content:" \\25BC"}.md-table th.asc::after{content:" \\25B2"}
 .md-table.md-wide th.desc::after{content:"\\00A0\\25BC"}.md-table.md-wide th.asc::after{content:"\\00A0\\25B2"}
 .md-table tr.md-group{background:#f1f5f9;cursor:pointer}.md-table tr.md-group td{background:#f1f5f9;padding:12px 8px;border-top:2px solid #cbd5e1}.md-table tr.md-group:hover{background:#e8eef5}
