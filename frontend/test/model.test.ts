@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BANDS, adoption, bandLabel, bandOf, change, distribution, gateOf, groupByPortfolio, hasBefore, isLive, lastUpdated,
-  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, round1, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, wasPassing,
+  BANDS, adoption, bandLabel, bandOf, change, distribution, gateOf, gateScoreText, gateStatus, groupByPortfolio, hasBefore, isLive, lastUpdated,
+  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, wasPassing,
 } from '../src/model';
 import type { FileRow, PortfolioRef } from '../src/types';
-import { NOW, improved, makePr, noData, project } from './fixtures';
+import { NOW, gate, improved, mainMeasures, makePr, noData, project } from './fixtures';
 
 describe('isFailing / isPassing', () => {
   it('score below threshold fails', () => {
@@ -263,5 +263,65 @@ describe('groupByPortfolio and adoption', () => {
   it('adoption: nothing active gives null, not 0 or NaN; errored components are not counted', () => {
     expect(adoption([], teams)).toMatchObject({ active: 0, adopted: 0, pct: null, byPortfolio: [] });
     expect(adoption([summarizeProject(project('e', [noData('1')], 'HTTP 500'), NOW)], teams).active).toBe(0);
+  });
+});
+
+describe('gateStatus: the real quality gate, mutation conditions only', () => {
+  const sum = (prs: Parameters<typeof project>[1], g: ReturnType<typeof gate> | null) => summarizeProject(project('p', prs, null, { gate: g }), NOW);
+
+  it('is unknown when the gate could not be read', () => {
+    expect(gateStatus(sum([improved('1', 60, 90, 1)], null))).toBe('unknown');
+  });
+
+  it('is not gated when the gate has no mutation condition, whatever the score', () => {
+    expect(gateStatus(sum([improved('1', 80, 100, 1)], gate('Sonar way', null, null)))).toBe('not-gated');
+  });
+
+  it('passes at exactly the minimum and fails just under it (the gate fails when the score is below)', () => {
+    expect(gateStatus(sum([improved('1', 60, 80, 1)], gate('G', 80)))).toBe('pass');
+    expect(gateStatus(sum([improved('1', 60, 79.9, 1)], gate('G', 80)))).toBe('fail');
+  });
+
+  it('any failed condition fails; a condition with no measure is not evaluated, as in Sonar', () => {
+    const pr = improved('1', 60, 90, 1, { measures: { new_mutation_score: 90, mutation_score: 60 } });
+    expect(gateStatus(sum([pr], gate('G', 80, 70)))).toBe('fail');
+    expect(gateStatus(sum([improved('1', 60, 90, 1)], gate('G', 80, 70)))).toBe('pass');
+  });
+
+  it('is "no-data" when the gate checks mutation but the last pull request has no score', () => {
+    expect(gateStatus(sum([makePr('1', { score: null, measures: {} })], gate('G', 80)))).toBe('no-data');
+    expect(gateStatus(sum([noData('1')], gate('G', 80)))).toBe('no-data');
+  });
+
+  it('uses the most recent pull request with mutation data', () => {
+    const prs = [improved('old', 40, 50, 1, { hours: 100 }), improved('new', 60, 95, 1, { hours: 2 })];
+    expect(gateStatus(sum(prs, gate('G', 80)))).toBe('pass');
+  });
+});
+
+describe('gateScoreText', () => {
+  it('names each condition with its lowest passing score', () => {
+    expect(gateScoreText(gate('G', 80, 70))).toBe('New code \u2265 80%, Changed files \u2265 70%');
+    expect(gateScoreText(gate('G', null, 70.5))).toBe('Changed files \u2265 70.5%');
+  });
+  it('is null when there is no mutation condition or no gate', () => {
+    expect(gateScoreText(gate('G', null, null))).toBeNull();
+    expect(gateScoreText(null)).toBeNull();
+  });
+});
+
+describe('overallOf: whole-project values as ratios of sums', () => {
+  it('weights big projects more and ignores unknown projects', () => {
+    const o = overallOf([mainMeasures(1000, 100), mainMeasures(100, 100), null]);
+    expect(o.coverage).toBeCloseTo(81.8, 1);
+    expect(o.score).toBeNull();
+    expect(o.reach).toBeNull();
+  });
+  it('mutation score and reach come from killed / total and mutation lines / ncloc', () => {
+    const o = overallOf([mainMeasures(10, 0, { killed: 8, total: 10, lines: 50, ncloc: 1000 })]);
+    expect(o).toEqual({ coverage: 100, score: 80, reach: 5 });
+  });
+  it('is all null with nothing known', () => {
+    expect(overallOf([null])).toEqual({ coverage: null, score: null, reach: null });
   });
 });

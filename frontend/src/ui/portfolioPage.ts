@@ -199,7 +199,7 @@ export async function renderPortfolioPage(root: HTMLElement, data: DataSource, p
     try {
       summaries.set(r.key, summarizeProject(await data.loadProject({ key: r.key, name: r.name }), now()));
     } catch (e) {
-      summaries.set(r.key, { key: r.key, name: r.name, error: e instanceof Error ? e.message : String(e), total: 0, withData: 0, scanned: null, before: null, after: null, change: null, scanDate: null, durationSec: null });
+      summaries.set(r.key, { key: r.key, name: r.name, error: e instanceof Error ? e.message : String(e), total: 0, withData: 0, scanned: null, before: null, after: null, change: null, scanDate: null, durationSec: null, gate: null, main: null });
     }
     prDone++;
     if (++sinceRepaint >= 8 || !loading()) {

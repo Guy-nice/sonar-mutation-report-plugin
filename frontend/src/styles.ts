@@ -40,7 +40,9 @@ export const CSS = `
 .md-table td{padding:16px 8px;border-bottom:1px solid #e2e8f0;white-space:nowrap}
 .md-table tbody tr:last-child td{border-bottom:0}
 .md-table th.num,.md-table td.num{text-align:right}
+.md-scroll{overflow-x:auto}.md-table.md-wide th{white-space:normal;vertical-align:bottom}.md-table.md-wide td[data-col="gate-score"]{white-space:normal;min-width:11em}
 .md-table th.desc::after{content:" \\25BC"}.md-table th.asc::after{content:" \\25B2"}
+.md-table.md-wide th.desc::after{content:"\\00A0\\25BC"}.md-table.md-wide th.asc::after{content:"\\00A0\\25B2"}
 .md-table tr.md-group{background:#f1f5f9;cursor:pointer}.md-table tr.md-group td{background:#f1f5f9;padding:12px 8px;border-top:2px solid #cbd5e1}.md-table tr.md-group:hover{background:#e8eef5}
 .md-adopt-grid{display:grid;grid-template-columns:minmax(280px,1fr) 1.4fr;gap:40px;align-items:start;margin:0 0 14px}
 .md-adopt-big{font-size:56px;line-height:1.05;font-weight:700;color:#065f46}

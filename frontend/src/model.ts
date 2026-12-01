@@ -1,4 +1,5 @@
-import type { FileRow, PortfolioRef, PrResult, ProjectResult } from './types';
+import { COLUMNS, sumMeasures, type Sums } from './columns';
+import type { FileRow, PortfolioRef, PrResult, ProjectGate, ProjectResult } from './types';
 
 export const WINDOW_DAYS = 30;
 export const OPEN_WINDOW_DAYS = 7;
@@ -76,6 +77,10 @@ export interface ProjectSummary {
   /** ISO date of the last scan. */
   scanDate: string | null;
   durationSec: number | null;
+  /** The project's Sonar quality gate. Null: unknown. */
+  gate: ProjectGate | null;
+  /** Main-branch measures of the whole project. Null: unknown. */
+  main: Record<string, number> | null;
 }
 
 export function summarizeProject(res: ProjectResult, now: Date): ProjectSummary {
@@ -94,7 +99,54 @@ export function summarizeProject(res: ProjectResult, now: Date): ProjectSummary 
     change: scanned ? change(scanned) : null,
     scanDate: scanned?.pr.analysisDate ?? null,
     durationSec: scanned?.durationSec ?? null,
+    gate: res.gate ?? null,
+    main: res.main ?? null,
   };
+}
+
+/** Where a project stands against its real Sonar quality gate, for the mutation conditions only. */
+export type GateStatus = 'unknown' | 'not-gated' | 'pass' | 'fail' | 'no-data';
+
+/**
+ * The gate's mutation conditions against the project's last pull request with mutation data: `new_mutation_score` for the
+ * new-code condition, `mutation_score` (files the run changed) for the other. A condition with no measure is not
+ * evaluated, as in Sonar. Any failed condition fails the gate.
+ */
+export function gateStatus(s: ProjectSummary): GateStatus {
+  const g = s.gate;
+  if (!g) return 'unknown';
+  if (!g.newCode && !g.overall) return 'not-gated';
+  const checks: Array<boolean | null> = [];
+  const check = (cond: { min: number } | null, value: number | undefined | null) => {
+    if (cond) checks.push(value === undefined || value === null ? null : value >= cond.min);
+  };
+  check(g.newCode, s.scanned?.score);
+  check(g.overall, s.scanned?.measures.mutation_score);
+  if (checks.includes(false)) return 'fail';
+  return checks.includes(true) ? 'pass' : 'no-data';
+}
+
+/** "New code at least 80%, Changed files at least 70%", or null when the gate has no mutation condition. */
+export function gateScoreText(g: ProjectGate | null): string | null {
+  if (!g) return null;
+  const parts = [g.newCode ? `New code \u2265 ${g.newCode.min}%` : null, g.overall ? `Changed files \u2265 ${g.overall.min}%` : null].filter((x) => x !== null);
+  return parts.length ? parts.join(', ') : null;
+}
+
+export interface OverallValues {
+  /** Sonar's coverage of all the code (lines and branch conditions), from the sums of the rows. */
+  coverage: number | null;
+  /** Mutation score of the main branch: killed / total over the files the runs changed (not the whole repository). */
+  score: number | null;
+  /** Share of the code that mutation testing looked at. */
+  reach: number | null;
+}
+
+/** Whole-project values from the main-branch measures of some projects: ratios of sums, so a big project weighs more. */
+export function overallOf(mains: Array<Record<string, number> | null>): OverallValues {
+  const sums: Sums = sumMeasures(mains.filter((m): m is Record<string, number> => m !== null));
+  const value = (id: string) => (COLUMNS.find((c) => c.id === id) as (typeof COLUMNS)[number]).value(sums, 'overall');
+  return { coverage: value('coverage'), score: value('score'), reach: value('reach') };
 }
 
 /** Quality gate of a component's last scan before and after the agent. Null = unknown. */
@@ -117,7 +169,7 @@ export function summarizeOverview(results: ProjectResult[], now: Date): Overview
   };
 }
 
-export type SortKey = 'name' | 'before' | 'after' | 'change' | 'scan' | 'time';
+export type SortKey = 'name' | 'before' | 'after' | 'change' | 'coverage' | 'overall' | 'scan' | 'time';
 export type SortDir = 'asc' | 'desc';
 
 function sortValue(s: ProjectSummary, key: SortKey): number | string | null {
@@ -126,6 +178,8 @@ function sortValue(s: ProjectSummary, key: SortKey): number | string | null {
     case 'before': return s.before;
     case 'after': return s.after;
     case 'change': return s.change;
+    case 'coverage': return overallOf([s.main]).coverage;
+    case 'overall': return overallOf([s.main]).score;
     case 'scan': return s.scanDate;
     case 'time': return s.durationSec;
   }

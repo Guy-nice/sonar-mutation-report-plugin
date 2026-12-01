@@ -49,9 +49,27 @@ export interface PrResult {
   measures: Record<string, number>;
 }
 
+/**
+ * What the project's Sonar quality gate says about mutation. Only the two mutation metrics are kept:
+ * `new_mutation_score` (pull request / new code) and `mutation_score` (all files the run changed).
+ * A gate fails when the score is below `min`.
+ */
+export interface ProjectGate {
+  name: string;
+  isDefault: boolean;
+  /** Condition on new_mutation_score, or null when the gate has none. */
+  newCode: { min: number } | null;
+  /** Condition on mutation_score, or null when the gate has none. */
+  overall: { min: number } | null;
+}
+
 export interface ProjectResult {
   project: ProjectRef;
   prs: PrResult[];
+  /** Quality gate of the project. Null: unknown (no permission, or not loaded). Read for components with mutation data only. */
+  gate?: ProjectGate | null;
+  /** Main-branch measures of the whole project (coverage, mutation reach and score inputs). Null: unknown. */
+  main?: Record<string, number> | null;
   /** Set when loading this project failed; prs is then empty. */
   error: string | null;
 }

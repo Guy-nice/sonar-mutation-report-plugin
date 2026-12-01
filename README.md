@@ -7,7 +7,7 @@ The plugin **runs no mutation testing** and knows nothing about languages. An ex
 mutation tools (Stryker, PIT, mutmut, ...), improves the tests, and writes one JSON report. During the
 normal Sonar scan the plugin reads that file and publishes its numbers.
 
-> **Status: v1.3.0 (portfolio breakdown with pull request data, safer scans).** v0.2.0's full metric set (per-file measures with
+> **Status: v1.4.0 (real quality gate and whole-project columns on the overview).** v0.2.0's full metric set (per-file measures with
 > folder/project aggregation, new-code variants, per-language measures, survivor issues) plus two read-only
 > dashboard pages for pull requests (see "Dashboard"). v0.4.0 shows what the agent changed: the score before and
 > after, the time it took and the scan date. v1.1.0 groups the overview by Sonar Portfolio, lists only live
@@ -93,9 +93,20 @@ Sonar changes: no other metric, gate, rule or plugin is touched.
   - **Live components only**: a component is listed when it has a pull request with mutation data in the last 30
     days. The rest are only counted ("N without a recent mutation run hidden"). Components are grouped under their
     portfolio (A-Z, "No portfolio" last; click a portfolio to collapse it). A portfolio row averages its components;
-    the last row averages all live components. Columns: component, before, after, change (pts), mutation gate
-    (Fail -> Pass), status band, last scan date, time taken. Every data column sorts inside the groups (default:
-    weakest After first). A Portfolio filter narrows the table.
+    the last row averages all live components. Columns: component, before, after, change (pts) (the last
+    pull request, new code), **Gated**, **Gate score**, **Gate result**, status band, **Coverage (all code)**,
+    **Mutation score (main)**, last scan date, time taken. Every data column sorts inside the groups (default:
+    weakest After first). The table scrolls sideways inside its card when the window is narrow.
+    - **Gated / Gate score / Gate result** come from the project's real Sonar quality gate, not from the agent's
+      threshold. *Gated* = the gate has a condition on `new_mutation_score` or `mutation_score`; *Not gated* = it has
+      none; "-" = the gate cannot be read (never shown as "Not gated"). *Gate score* = the lowest score the gate
+      accepts ("New code >= 80%, Changed files >= 70%"). *Gate result* = the last pull request against those scores
+      (Pass, Fail, or No data when it has no score for the condition). A condition with no measure is not evaluated,
+      as in Sonar. The gate is read for components with mutation data only (two calls, cached per gate).
+    - **Coverage (all code)** is Sonar's coverage of the main branch (lines and branch conditions). **Mutation score
+      (main)** is the main-branch score over the files that mutation runs changed, not over the whole repository; its
+      tooltip shows the mutation reach. Both are "-" when the main branch has no such data. Portfolio and total rows
+      use ratios of sums (a big project weighs more), not a mean of percentages. A Portfolio filter narrows the table.
   - **Speed on a big server**: components that had mutation data on an earlier visit load first. A component with no
     pull request in the last 30 days is not checked again for a day (the ready mark says how many were skipped;
     Refresh checks all). Both are kept in the browser's local storage. The table repaints in batches while projects
@@ -386,6 +397,7 @@ server runs: Administration > Marketplace > Installed, or `GET /api/plugins/inst
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.4.0 | 2026-12-01 | **The overview shows the real quality gate and the whole project.** New columns Gated, Gate score and Gate result read the project's Sonar quality gate (the old "Mutation gate" compared the score with the agent's threshold, so a project could read "Pass" while its gate had no mutation condition). New columns Coverage (all code) and Mutation score (main) show the whole project next to the pull request numbers. Portfolio and total rows use ratios of sums. The table no longer overflows its card. |
 | 1.3.0 | 2026-11-30 | **Portfolio breakdown: a Pull requests (30 days) view and an adoption summary.** Mutation results are published mostly on pull requests, not on the main branch, so on a portfolio like CXIA (64 projects) every main-branch mutation column was empty. The new view lists each project's latest pull request with mutation data (score before and after, survived, no coverage, scan date), with a weighted total, and the adoption card shows how many active projects use mutation testing. The Overall and New code views say why their mutation columns are empty and link to it. |
 | 1.2.1 | 2026-11-30 | **Fix: the breakdown page's Coverage column counted lines only** (72.7% on a portfolio where Sonar shows 69.3%). It now uses Sonar's own formula: covered lines and covered branch conditions / lines and conditions to cover, so a portfolio total matches Sonar's portfolio page. |
 | 1.2.0 | 2026-11-26 | **Breakdown page on a Sonar Portfolio** (More > Mutation breakdown): a row per project and a weighted total, Overall code or New code, columns from a registry (coverage, mutation reach, mutation score, test strength, survived, no coverage); the mutation score is greyed out under 5% reach. **Fix: the overview listed 1 of 49 portfolios on a large server** (it now reads `components/search` first). **The "overall" mutation measures are named "(changed files)"**: they cover the files a run changed, not the whole repository. **Guard: a scan marked `sonar.mutation.source=agent` and `sonar.mutation.scope=diff` is refused when it would be stored as the main branch.** |

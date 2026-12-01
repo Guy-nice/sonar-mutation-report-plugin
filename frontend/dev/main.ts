@@ -2,7 +2,7 @@ import { renderOverview } from '../src/ui/overview';
 import { renderPortfolioPage } from '../src/ui/portfolioPage';
 import { renderProjectPage } from '../src/ui/projectPage';
 import type { FileRow, SurvivorRow } from '../src/types';
-import { FakeData, improved, makePr, noData, project } from '../test/fixtures';
+import { FakeData, gate, improved, mainMeasures, makePr, noData, project } from '../test/fixtures';
 
 const f = (path: string, lang: string, score: number | null, alive: number, changed: number, whole: number | null): FileRow =>
   ({ fileKey: `qa:${path}`, path, language: lang, score, alive, changedLines: changed, wholeFileScore: whole });
@@ -70,6 +70,18 @@ if (slow) {
 const now = () => new Date();
 // The fixtures use a fixed clock in tests; here, shift dates relative to the real now.
 for (const p of data.projects) for (const r of p.prs) r.pr.analysisDate = new Date(Date.now() - (Date.parse('2026-10-05T12:00:00Z') - Date.parse(r.pr.analysisDate))).toISOString();
+
+// Quality gate and whole-project numbers, as Sonar gives them per project: gated (passing and failing), not gated, unknown, no mutation on main.
+const whole: Record<string, Pick<import('../src/types').ProjectResult, 'gate' | 'main'>> = {
+  'queue-manager': { gate: gate('Mutation Score Gate (QA-RM test)', 80, 70), main: mainMeasures(4000, 1200, { killed: 380, total: 500, lines: 380, ncloc: 9000 }) },
+  'auth-service': { gate: gate('Mutation Score Gate (QA-RM test)', 80), main: mainMeasures(1800, 180) },
+  'api-gateway': { gate: gate('Sonar way - 80 percent', null), main: mainMeasures(5200, 2100) },
+  'router-core': { gate: null, main: null },
+  'storage-service': { gate: gate('Sonar way - 80 percent - CEA', null), main: mainMeasures(900, 90, { killed: 70, total: 80, lines: 60, ncloc: 1500 }) },
+  'invoice-service': { gate: gate('Mutation Score Gate (QA-RM test)', 85, 75), main: mainMeasures(2600, 400) },
+  'payments-core': { gate: gate('Mutation Score Gate (QA-RM test)', 95), main: mainMeasures(3100, 150) },
+};
+for (const p of data.projects) Object.assign(p, whole[p.project.key] ?? { gate: null, main: null });
 
 renderOverview(document.getElementById('overview')!, data, now);
 void renderProjectPage(document.getElementById('project')!, data, { kind: 'project', project: 'queue-manager' }, now);
