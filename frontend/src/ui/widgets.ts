@@ -113,14 +113,6 @@ export function gateResultCell(st: GateStatus): HTMLElement {
   }
 }
 
-/** "Fail -> Pass": the quality gate before and after the agent. Unknown sides show "-". */
-export function gateChange(before: boolean | null, after: boolean | null): HTMLElement {
-  const word = (v: boolean | null) => (v === null ? '-' : v ? 'Pass' : 'Fail');
-  return h('span', { class: 'md-gate' },
-    h('span', { class: 'a' }, word(before)), h('span', { class: 'arr' }, '→'),
-    h('span', { class: `b ${after === null ? '' : after ? 'ok' : 'bad'}` }, word(after)));
-}
-
 /** Signed point change with an arrow, green up and red down; "-" when unknown. */
 export function changeCell(pts: number | null): HTMLElement {
   if (pts === null) return h('span', { class: 'md-muted' }, '-');

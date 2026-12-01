@@ -99,8 +99,7 @@ public final class ReportParser {
     int survived = optInt(o, "survived");
     int noCoverage = optInt(o, "noCoverage");
     int unknown = optInt(o, "unknown");
-    int total = o.has("total") ? o.get("total").getAsInt()
-        : killed + timedOut + memoryError + survived + noCoverage + unknown;
+    int total = o.has("total") ? nonNegative(o, "total") : killed + timedOut + memoryError + survived + noCoverage + unknown;
     int parts = killed + timedOut + memoryError + survived + noCoverage + unknown;
     if (total < parts) {
       throw new IllegalArgumentException(where + ": total (" + total + ") is smaller than the sum of its parts (" + parts + ")");
@@ -111,7 +110,11 @@ public final class ReportParser {
   }
 
   private static int optInt(JsonObject o, String key) {
-    int v = o.has(key) ? o.get(key).getAsInt() : 0;
+    return o.has(key) ? nonNegative(o, key) : 0;
+  }
+
+  private static int nonNegative(JsonObject o, String key) {
+    int v = o.get(key).getAsInt();
     if (v < 0) {
       throw new IllegalArgumentException(key + " must not be negative, was " + v);
     }

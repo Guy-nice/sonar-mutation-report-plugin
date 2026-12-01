@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BANDS, adoption, bandLabel, bandOf, change, distribution, gateOf, gateScoreText, gateStatus, groupByPortfolio, hasBefore, isLive, lastUpdated,
+  BANDS, adoption, bandLabel, bandOf, change, distribution, gateScoreText, gateStatus, prGateStatus, groupByPortfolio, hasBefore, isLive, lastUpdated,
   inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, wasPassing,
 } from '../src/model';
 import type { FileRow, PortfolioRef } from '../src/types';
@@ -46,7 +46,6 @@ describe('PRs with data but no score', () => {
     expect(s.withData).toBe(2);
     expect(s.scanned?.pr.key).toBe('2');
     expect(s.after).toBeNull();
-    expect(gateOf(s)).toEqual({ before: null, after: null });
   });
 });
 
@@ -103,15 +102,10 @@ describe('summarizeProject', () => {
     expect(s.scanned?.pr.key).toBe('1');
     expect(s).toMatchObject({ before: 50, after: 70, change: 20, durationSec: 600 });
     expect(s.scanDate).toBe(res.prs[0].pr.analysisDate);
-    expect(gateOf(s)).toEqual({ before: false, after: false });
   });
-  it('gate before and after: Fail -> Pass', () => {
-    expect(gateOf(summarizeProject(project('p', [improved('1', 78, 84, 1)]), NOW))).toEqual({ before: false, after: true });
-  });
-  it('a PR from an agent that does not report the first score: no before, no change, gate after only', () => {
+  it('a PR from an agent that does not report the first score: no before, no change', () => {
     const s = summarizeProject(project('p', [makePr('1', { score: 90 })]), NOW);
     expect(s).toMatchObject({ before: null, after: 90, change: null, durationSec: null });
-    expect(gateOf(s)).toEqual({ before: null, after: true });
   });
   it('zero PRs: nulls not zeros', () => {
     const s = summarizeProject(project('p', []), NOW);
@@ -122,7 +116,6 @@ describe('summarizeProject', () => {
     expect(s.total).toBe(2);
     expect(s.withData).toBe(0);
     expect(s.scanned).toBeNull();
-    expect(gateOf(s)).toEqual({ before: null, after: null });
   });
   it('keeps the error', () => {
     expect(summarizeProject(project('p', [], 'boom'), NOW).error).toBe('boom');
@@ -263,6 +256,23 @@ describe('groupByPortfolio and adoption', () => {
   it('adoption: nothing active gives null, not 0 or NaN; errored components are not counted', () => {
     expect(adoption([], teams)).toMatchObject({ active: 0, adopted: 0, pct: null, byPortfolio: [] });
     expect(adoption([summarizeProject(project('e', [noData('1')], 'HTTP 500'), NOW)], teams).active).toBe(0);
+  });
+});
+
+describe('prGateStatus: one pull request against the gate', () => {
+  const pr = (score: number | null) => improved('1', 50, 90, 1, { score });
+  it('unknown without a gate; not gated without a mutation condition', () => {
+    expect(prGateStatus(null, pr(90))).toBe('unknown');
+    expect(prGateStatus(gate('Sonar way', null), pr(90))).toBe('not-gated');
+  });
+  it('pass at the minimum, fail under it; no score or no PR is no data', () => {
+    expect(prGateStatus(gate('G', 80), pr(80))).toBe('pass');
+    expect(prGateStatus(gate('G', 80), pr(79.9))).toBe('fail');
+    expect(prGateStatus(gate('G', 80), pr(null))).toBe('no-data');
+    expect(prGateStatus(gate('G', 80), null)).toBe('no-data');
+  });
+  it('a gate with only the main-branch condition never fails a pull request (Sonar does not check it there)', () => {
+    expect(prGateStatus(gate('G', null, 80), pr(10))).toBe('no-data');
   });
 });
 

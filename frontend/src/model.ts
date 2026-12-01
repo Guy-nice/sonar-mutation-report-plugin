@@ -108,23 +108,21 @@ export function summarizeProject(res: ProjectResult, now: Date): ProjectSummary 
 export type GateStatus = 'unknown' | 'not-gated' | 'pass' | 'fail' | 'no-data';
 
 /**
- * The gate's mutation conditions against the project's last pull request with mutation data: `new_mutation_score` for the
- * new-code condition, `mutation_score` (files the run changed) for the other. A condition with no measure is not
- * evaluated, as in Sonar. Any failed condition fails the gate.
+ * The gate's mutation conditions against one pull request. Sonar evaluates only the new-code condition
+ * (`new_mutation_score`) on a pull request. The overall condition (`mutation_score`) applies to a main-branch analysis, so it
+ * never counts here (verified on sonartest: a PR with mutation_score 75 under "mutation_score < 80" still passes).
+ * A condition with no measure is not evaluated, as in Sonar.
  */
-export function gateStatus(s: ProjectSummary): GateStatus {
-  const g = s.gate;
+export function prGateStatus(g: ProjectGate | null, r: PrResult | null): GateStatus {
   if (!g) return 'unknown';
   if (!g.newCode && !g.overall) return 'not-gated';
-  const checks: Array<boolean | null> = [];
-  const check = (cond: { min: number } | null, value: number | undefined | null) => {
-    if (cond) checks.push(value === undefined || value === null ? null : value >= cond.min);
-  };
-  // Sonar evaluates only new-code conditions on a pull request (verified on sonartest: PR with mutation_score 75 under a
-  // 'mutation_score < 80' condition still passes). The overall condition would only apply to a main-branch analysis.
-  check(g.newCode, s.scanned?.score);
-  if (checks.includes(false)) return 'fail';
-  return checks.includes(true) ? 'pass' : 'no-data';
+  if (!g.newCode || !r || r.score === null) return 'no-data';
+  return r.score >= g.newCode.min ? 'pass' : 'fail';
+}
+
+/** The gate against the project's last pull request with mutation data. */
+export function gateStatus(s: ProjectSummary): GateStatus {
+  return prGateStatus(s.gate, s.scanned);
 }
 
 /** "New code at least 80%, Changed files at least 70%", or null when the gate has no mutation condition. */
@@ -148,13 +146,6 @@ export function overallOf(mains: Array<Record<string, number> | null>): OverallV
   const sums: Sums = sumMeasures(mains.filter((m): m is Record<string, number> => m !== null));
   const value = (id: string) => (COLUMNS.find((c) => c.id === id) as (typeof COLUMNS)[number]).value(sums, 'overall');
   return { coverage: value('coverage'), score: value('score'), reach: value('reach') };
-}
-
-/** Quality gate of a component's last scan before and after the agent. Null = unknown. */
-export function gateOf(s: ProjectSummary): { before: boolean | null; after: boolean | null } {
-  const r = s.scanned;
-  if (!r || r.score === null) return { before: null, after: null };
-  return { before: hasBefore(r) ? wasPassing(r) : null, after: isPassing(r) };
 }
 
 export interface OverviewSummary {
