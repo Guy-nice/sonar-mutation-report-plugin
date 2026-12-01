@@ -1,10 +1,10 @@
 import { fmtDate, fmtDuration, fmtInt, fmtPct, sonarBase } from '../format';
-import { distribution, gateOf, inWindow, isFailing, isNoPrAnalysis, isPassing, hasBefore, change, summarizeProject, wasPassing } from '../model';
+import { distribution, gateStatus, inWindow, isFailing, isNoPrAnalysis, isPassing, change, prGateStatus, summarizeProject } from '../model';
 import { injectStyles } from '../styles';
 import type { DataSource, PrResult, ProjectRef } from '../types';
 import { clear, h } from './dom';
 import {
-  DISTRIBUTION_TITLE, bandPill, card, changeCell, distributionCard, gateChange, legend, pageHeader, pairedBarChart, summaryTiles,
+  DISTRIBUTION_TITLE, bandPill, card, changeCell, distributionCard, gateResultCell, gateScoreCell, gatedCell, legend, pageHeader, pairedBarChart, summaryTiles,
 } from './widgets';
 
 /** Bars in the "score by PR" card: the most recent PRs only. */
@@ -65,7 +65,7 @@ export async function renderPrList(
 
     clear(tableHolder);
     tableHolder.append(h('table', { class: 'md-table' },
-      h('thead', {}, h('tr', {}, ...(['PR', 'Title', 'Last scan', 'Before', 'After', 'Change (pts)', 'Mutation gate', 'Status', 'Time taken', 'Survived', 'No coverage'] as const).map((t) =>
+      h('thead', {}, h('tr', {}, ...(['PR', 'Title', 'Last scan', 'Before', 'After', 'Change (pts)', 'Gate result', 'Status', 'Time taken', 'Survived', 'No coverage'] as const).map((t) =>
         h('th', { class: ['Before', 'After', 'Change (pts)', 'Time taken', 'Survived', 'No coverage'].includes(t) ? 'num' : '' }, t)))),
       h('tbody', {}, ...visible.map((r) => h('tr', { 'data-pr': r.pr.key },
         h('td', {}, h('button', { class: 'md-link', 'data-action': 'open', onclick: () => onOpen(r) }, `#${r.pr.key}`)),
@@ -75,7 +75,7 @@ export async function renderPrList(
         h('td', { 'data-col': 'score', class: 'num' }, fmtPct(r.score),
           r.thresholdAssumed && r.hasData ? h('span', { class: 'md-muted' }, ' (threshold assumed)') : null),
         h('td', { 'data-col': 'change', class: 'num' }, changeCell(change(r))),
-        h('td', { 'data-col': 'gate' }, r.score === null ? gateChange(null, null) : gateChange(hasBefore(r) ? wasPassing(r) : null, isPassing(r))),
+        h('td', { 'data-col': 'gate' }, gateResultCell(prGateStatus(res.gate ?? null, r))),
         h('td', { 'data-col': 'status' }, bandPill(r.score)),
         h('td', { 'data-col': 'time', class: 'num' }, fmtDuration(r.durationSec)),
         h('td', { 'data-col': 'survived', class: 'num' }, r.hasData ? fmtInt(r.measures.new_mutation_survived) : '-'),
@@ -90,10 +90,9 @@ export async function renderPrList(
   const recent = [...scored].sort((a, b) => b.pr.analysisDate.localeCompare(a.pr.analysisDate)).slice(0, CHART_PRS);
 
   const sum = summarizeProject(res, now());
-  const gate = gateOf(sum);
   const componentCard = card('Component: before → after the agent', 'component',
     h('table', { class: 'md-table' },
-      h('thead', {}, h('tr', {}, ...(['Component', 'Portfolio', 'Before', 'After', 'Change (pts)', 'Mutation gate', 'Status', 'Last scan', 'Time taken'] as const).map((t) =>
+      h('thead', {}, h('tr', {}, ...(['Component', 'Portfolio', 'Before', 'After', 'Change (pts)', 'Gated', 'Gate score', 'Gate result', 'Status', 'Last scan', 'Time taken'] as const).map((t) =>
         h('th', { class: ['Before', 'After', 'Change (pts)', 'Time taken'].includes(t) ? 'num' : '' }, t)))),
       h('tbody', {}, h('tr', { 'data-row': 'component' },
         h('td', {}, h('b', {}, project.name)),
@@ -101,7 +100,9 @@ export async function renderPrList(
         h('td', { class: 'num' }, fmtPct(sum.before)),
         h('td', { class: 'num' }, fmtPct(sum.after)),
         h('td', { class: 'num' }, changeCell(sum.change)),
-        h('td', {}, gateChange(gate.before, gate.after)),
+        h('td', { 'data-col': 'gated' }, gatedCell(sum)),
+        h('td', { 'data-col': 'gate-score' }, gateScoreCell(sum)),
+        h('td', { 'data-col': 'gate-result' }, gateResultCell(gateStatus(sum))),
         h('td', {}, bandPill(sum.after)),
         h('td', {}, sum.scanDate ? fmtDate(sum.scanDate) : '-'),
         h('td', { class: 'num' }, fmtDuration(sum.durationSec))))),
@@ -117,7 +118,7 @@ export async function renderPrList(
         select('days', [['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days']], (v) => { days = Number(v); })),
       tableHolder,
       legend(),
-      h('p', { class: 'md-note2' }, 'Before = new-code score of the first run; After = score after the agent wrote tests. Mutation gate = the new-code score against the threshold (the black tick); Status and bar colors are score bands. Time taken = the whole agent run. "Open" = analyzed in the last 7 days (Sonar does not say whether a pull request is merged).')),
+      h('p', { class: 'md-note2' }, 'Before = new-code score of the first run; After = score after the agent wrote tests. Gate result = the new-code score of the pull request against the Sonar quality gate of the component (Pass, Fail, Not gated, or - when the gate cannot be read); the black tick on the bars is the agent threshold. Status and bar colors are score bands. Time taken = the whole agent run. "Open" = analyzed in the last 7 days (Sonar does not say whether a pull request is merged).')),
     summaryTiles(inWin, now()),
     h('div', { class: 'md-cards' },
       card('Before → After Agent, by Pull Request', 'scores',

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderPrList } from '../src/ui/prList';
-import { FakeData, NOW, makePr, noData, project } from './fixtures';
+import { FakeData, NOW, gate, makePr, noData, project } from './fixtures';
 
 let root: HTMLElement;
 const keys = () => [...root.querySelectorAll('tbody tr[data-pr]')].map((r) => r.getAttribute('data-pr'));
@@ -18,7 +18,7 @@ const data = () => new FakeData([project('p', [
   noData('12', 60),
   makePr('10', { score: 80, hours: 24 * 9 }),
   makePr('1', { score: 50, hours: 24 * 40 }),
-])]);
+], null, { gate: gate('Mutation gate', 80, 70) })]);
 
 describe('PR list', () => {
   it('lists PRs of the last 30 days, newest first, and the tiles', async () => {
@@ -53,7 +53,7 @@ describe('PR list', () => {
   it('the component row sits on top: same numbers as its overview row, portfolios, and a link back', async () => {
     await renderPrList(root, withTeams(), { key: 'p', name: 'p' }, () => {}, () => NOW);
     const cells = [...root.querySelectorAll('tr[data-row="component"] td')].map((c) => c.textContent);
-    expect(cells).toEqual(['p', 'Routing, Platform', '55.0%', '70.9%', '▲ +15.9', 'Fail→Fail', 'Needs Work', '2026-10-05', '22m']);
+    expect(cells).toEqual(['p', 'Routing, Platform', '55.0%', '70.9%', '▲ +15.9', 'Gated', 'New code \u2265 80%, Main \u2265 70%', 'Fail', 'Needs Work', '2026-10-05', '22m']);
     const order = [...root.querySelectorAll('[data-card]')].map((c) => c.getAttribute('data-card'));
     expect(order.slice(0, 2)).toEqual(['component', 'details']);
     expect(root.querySelector('a[data-action="back"]')?.getAttribute('href')).toContain('/extension/mutationreport/overview');
@@ -83,20 +83,20 @@ describe('PR list', () => {
     expect(cell('14', 'before')).toBe('55.0%');
     expect(cell('14', 'score')).toContain('70.9%');
     expect(cell('14', 'change')).toBe('▲ +15.9');
-    expect(cell('14', 'gate')).toBe('Fail→Fail');
+    expect(cell('14', 'gate')).toBe('Fail');
     expect(cell('14', 'time')).toBe('22m');
     expect(cell('14', 'survived')).toBe('19');
-    expect(cell('13', 'gate')).toBe('Fail→Pass');
-    expect(cell('12', 'gate')).toBe('-→-');
+    expect(cell('13', 'gate')).toBe('Pass');
+    expect(cell('12', 'gate')).toBe('No data');
     expect(cell('12', 'before')).toBe('-');
     expect(cell('12', 'score')).toBe('-');
     expect(cell('12', 'time')).toBe('-');
     expect(cell('12', 'survived')).toBe('-');
   });
 
-  it('a score equal to the threshold passes; no first score leaves the before side of the gate empty', async () => {
+  it('a score equal to the gate minimum passes; no first score leaves the change empty', async () => {
     await renderPrList(root, data(), { key: 'p', name: 'p' }, () => {}, () => NOW);
-    expect(cell('10', 'gate')).toBe('-→Pass');
+    expect(cell('10', 'gate')).toBe('Pass');
     expect(cell('10', 'change')).toBe('-');
   });
 
@@ -139,8 +139,26 @@ describe('PR list', () => {
   it('a PR with data but no score has no gate result and stays out of the pass rate', async () => {
     const d = new FakeData([project('p', [makePr('1', { score: 90 }), makePr('2', { score: null })])]);
     await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW);
-    expect(cell('2', 'gate')).toBe('-→-');
+    expect(cell('2', 'gate')).toBe('-');
     expect(tile('passRate')).toBe('100%');
+  });
+
+  it('the component card shows the real gate: Gated, Gate score, Gate result of the last PR (not the agent threshold)', async () => {
+    await renderPrList(root, data(), { key: 'p', name: 'p' }, () => {}, () => NOW);
+    const row = (c: string) => root.querySelector(`tr[data-row="component"] [data-col="${c}"]`)?.textContent ?? '';
+    expect(row('gated')).toBe('Gated');
+    expect(row('gate-score')).toBe('New code \u2265 80%, Main \u2265 70%');
+    expect(row('gate-result')).toBe('Fail');
+    expect(root.textContent).not.toContain('Mutation gate');
+  });
+
+  it('a gate that cannot be read shows "-", and a gate with no mutation condition shows Not gated', async () => {
+    const unreadable = new FakeData([project('p', [makePr('1', { score: 90 })], null, { gate: null })]);
+    await renderPrList(root, unreadable, { key: 'p', name: 'p' }, () => {}, () => NOW);
+    expect(cell('1', 'gate')).toBe('-');
+    const notGated = new FakeData([project('p', [makePr('1', { score: 90 })], null, { gate: gate('Sonar way', null) })]);
+    await renderPrList(root, notGated, { key: 'p', name: 'p' }, () => {}, () => NOW);
+    expect(cell('1', 'gate')).toBe('-');
   });
 
   it('says what open means', async () => {

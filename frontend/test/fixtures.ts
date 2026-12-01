@@ -1,4 +1,4 @@
-import type { DataSource, PortfolioBreakdown, PortfolioRef, FileRow, MetricInfo, PrResult, ProjectRef, ProjectResult, SurvivorRow } from '../src/types';
+import type { DataSource, PortfolioBreakdown, PortfolioRef, FileRow, MetricInfo, PrResult, ProjectGate, ProjectRef, ProjectResult, SurvivorRow } from '../src/types';
 
 export const NOW = new Date('2026-10-05T12:00:00Z');
 
@@ -78,6 +78,19 @@ export class FakeData implements DataSource {
   }
 }
 
-export function project(key: string, prs: PrResult[], error: string | null = null): ProjectResult {
-  return { project: { key, name: key }, prs, error };
+export function project(key: string, prs: PrResult[], error: string | null = null, extra: Partial<ProjectResult> = {}): ProjectResult {
+  return { project: { key, name: key }, prs, error, ...extra };
+}
+
+/** A quality gate with the given mutation conditions (the lowest score that passes), or none. */
+export function gate(name: string, newCode: number | null, overall: number | null = null, isDefault = false): ProjectGate {
+  return { name, isDefault, newCode: newCode === null ? null : { min: newCode }, overall: overall === null ? null : { min: overall } };
+}
+
+/** Main-branch measures of a whole project: Sonar's coverage inputs, and the mutation inputs when `mutation` is given. */
+export function mainMeasures(lines: number, uncovered: number, mutation?: { killed: number; total: number; lines: number; ncloc: number }): Record<string, number> {
+  return {
+    lines_to_cover: lines, uncovered_lines: uncovered, conditions_to_cover: 0, uncovered_conditions: 0,
+    ...(mutation ? { mutation_killed: mutation.killed, mutation_total: mutation.total, mutation_lines: mutation.lines, ncloc: mutation.ncloc } : {}),
+  };
 }

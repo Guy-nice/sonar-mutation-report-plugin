@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderOverview } from '../src/ui/overview';
-import { FakeData, NOW, improved, makePr, noData, project } from './fixtures';
+import { FakeData, NOW, gate, improved, mainMeasures, makePr, noData, project } from './fixtures';
 
 const flush = () => vi.waitFor(() => expect(root.querySelector('[data-status="ready"]')).not.toBeNull());
 let root: HTMLElement;
@@ -81,7 +81,7 @@ describe('overview honesty and robustness', () => {
     mount(new FakeData([project('p', [makePr('1', { score: null })])]));
     await flush();
     expect(cell('p', 'after')).toBe('-');
-    expect(cell('p', 'gate')).toBe('-→-');
+    expect(cell('p', 'gate-result')).toBe('-');
     expect(cell('p', 'status')).toBe('No data');
   });
 
@@ -211,17 +211,14 @@ describe('overview', () => {
     expect(cells.slice(1, 4)).toEqual(['50.0%', '75.0%', '▲ +25.0']);
   });
 
-  it('a component row: before, after, change, gate, scan date, time', async () => {
+  it('a component row: before, after, change, scan date, time', async () => {
     mount(sample());
     await flush();
     expect(cell('timeoff', 'before')).toBe('40.0%');
     expect(cell('timeoff', 'after')).toBe('60.0%');
     expect(cell('timeoff', 'change')).toBe('▲ +20.0');
-    expect(cell('timeoff', 'gate')).toBe('Fail→Fail');
     expect(cell('timeoff', 'scan')).toBe('2026-10-05');
     expect(cell('timeoff', 'time')).toBe('10m');
-    expect(cell('policy', 'gate')).toBe('Fail→Pass');
-    expect(root.querySelector('tr[data-project="policy"] [data-col="gate"] .b')?.className).toContain('ok');
   });
 
   it('a decline shows a red down arrow', async () => {
@@ -236,7 +233,6 @@ describe('overview', () => {
     await flush();
     for (const col of ['before', 'change', 'time']) expect(cell('old', col)).toBe('-');
     expect(cell('old', 'after')).toBe('90.0%');
-    expect(cell('old', 'gate')).toBe('-→Pass');
   });
 
   it('the last row averages the components that report both scores', async () => {
@@ -246,8 +242,8 @@ describe('overview', () => {
     expect(total(1)).toBe('59.0%');
     expect(total(2)).toBe('77.5%');
     expect(total(3)).toBe('▲ +18.5');
-    expect(total(4)).toBe('0 pass→1 pass');
-    expect(total(7)).toBe('12m');
+    expect(total(4)).toBe('-');  // no gate is known in this sample
+    expect(total(11)).toBe('12m');
   });
 
   it('with no first score anywhere, the total row shows the After average and dashes', async () => {
@@ -292,11 +288,11 @@ describe('overview', () => {
     expect(rows()).toEqual(['timeoff', 'policy']);
   });
 
-  it('every data column sorts; gate and status do not', async () => {
+  it('every data column sorts; the gate columns and status do not', async () => {
     mount(oneTeam(sample()));
     await flush();
     expect([...root.querySelectorAll('th[data-sort]')].map((t) => t.getAttribute('data-sort')))
-      .toEqual(['name', 'before', 'after', 'change', 'scan', 'time']);
+      .toEqual(['name', 'before', 'after', 'change', 'coverage', 'overall', 'scan', 'time']);
     root.querySelector<HTMLElement>('th[data-sort="change"]')!.click();
     expect(rows()).toEqual(['timeoff', 'policy']);
     root.querySelector<HTMLElement>('th[data-sort="before"]')!.click();
@@ -488,5 +484,100 @@ describe('inactive components are not checked again for a day', () => {
     renderOverview(root, data(), () => new Date(NOW.getTime() + 25 * 3_600_000));
     await vi.waitFor(() => expect(root.querySelector('[data-status="ready"]')).not.toBeNull());
     expect(loaded.sort()).toEqual(['idle', 'live']);
+  });
+});
+
+describe('overview: real quality gate and the whole project', () => {
+  const MUT = { killed: 40, total: 50, lines: 100, ncloc: 1000 };
+
+  it('a project whose gate has a mutation condition is Gated, with the lowest score and the result', async () => {
+    mount(new FakeData([
+      project('ok', [improved('1', 60, 90, 60)], null, { gate: gate('Mutation Score Gate', 80, 70) }),
+      project('bad', [improved('2', 40, 60, 60)], null, { gate: gate('Mutation Score Gate', 80) }),
+    ]));
+    await flush();
+    expect(cell('ok', 'gated')).toBe('Gated');
+    expect(cell('ok', 'gate-score')).toBe('New code \u2265 80%, Main \u2265 70%');
+    expect(cell('bad', 'gate-score')).toBe('New code \u2265 80%');
+    expect(cell('ok', 'gate-result')).toBe('Pass');
+    expect(cell('bad', 'gate-result')).toBe('Fail');
+    expect(root.querySelector('tr[data-project="bad"] [data-col="gate-result"] .b')?.className).toContain('bad');
+    expect(root.querySelector('tr[data-project="ok"] [data-col="gate-result"] .b')?.className).toContain('ok');
+    expect(root.querySelector('tr[data-project="ok"] [data-col="gate-result"] .md-pill')).toBeNull();  // the Status column is the pill
+    expect(root.querySelector('tr[data-project="ok"] [data-col="gated"] span')?.getAttribute('title')).toBe('Quality gate "Mutation Score Gate"');
+  });
+
+  it('a score above the agent threshold is not a pass when the gate has no mutation condition', async () => {
+    // The old column compared with the agent threshold (80) and said Pass. The real gate does not check mutation at all.
+    mount(new FakeData([project('p', [improved('1', 80, 100, 60)], null, { gate: gate('Sonar way - 80 percent - CEA', null, null) })]));
+    await flush();
+    expect(cell('p', 'gated')).toBe('Not gated');
+    expect(cell('p', 'gate-score')).toBe('-');
+    expect(cell('p', 'gate-result')).toBe('-');
+    expect(root.querySelector('tr[data-project="p"] [data-col="gated"] span')?.getAttribute('title')).toBe('Quality gate "Sonar way - 80 percent - CEA" has no mutation condition');
+  });
+
+  it('a gate that cannot be read is unknown ("-"), never "Not gated"', async () => {
+    mount(new FakeData([project('p', [improved('1', 60, 90, 60)], null, { gate: null })]));
+    await flush();
+    expect(cell('p', 'gated')).toBe('-');
+    expect(cell('p', 'gate-result')).toBe('-');
+  });
+
+  it('a gated project whose last pull request has no score for the condition says "No data"', async () => {
+    mount(new FakeData([project('p', [makePr('1', { score: null, measures: { new_mutation_total: 0 } })], null, { gate: gate('G', 80) })]));
+    await flush();
+    expect(cell('p', 'gate-result')).toBe('No data');
+  });
+
+  it('the overall condition is not evaluated on a pull request, as in Sonar', async () => {
+    const pr = improved('1', 60, 90, 60, { measures: { new_mutation_score: 90, mutation_score: 65 } });
+    mount(new FakeData([project('p', [pr], null, { gate: gate('G', 80, 70) })]));
+    await flush();
+    expect(cell('p', 'gate-result')).toBe('Pass');
+  });
+
+  it('shows coverage of all code and the main-branch mutation score with the reach in the tooltip', async () => {
+    mount(new FakeData([project('p', [improved('1', 60, 90, 60)], null, { main: mainMeasures(200, 50, MUT) })]));
+    await flush();
+    expect(cell('p', 'coverage')).toBe('75.0%');
+    expect(cell('p', 'overall')).toBe('80.0%');
+    expect(root.querySelector('tr[data-project="p"] [data-col="overall"]')?.getAttribute('title')).toBe('Mutation reach 10.0% of the code');
+  });
+
+  it('shows dashes, not zeros, when the main branch has no mutation data or is unknown', async () => {
+    mount(new FakeData([
+      project('nomut', [improved('1', 60, 90, 60)], null, { main: mainMeasures(200, 50) }),
+      project('unknown', [improved('2', 60, 90, 60)], null, { main: null }),
+    ]));
+    await flush();
+    expect(cell('nomut', 'coverage')).toBe('75.0%');
+    expect(cell('nomut', 'overall')).toBe('-');
+    expect(cell('unknown', 'coverage')).toBe('-');
+    expect(cell('unknown', 'overall')).toBe('-');
+  });
+
+  it('the total row sums: a big project weighs more than a small one (not a mean of percentages)', async () => {
+    mount(new FakeData([
+      project('big', [improved('1', 60, 90, 60)], null, { main: mainMeasures(1000, 100), gate: gate('G', 80) }),   // 90%
+      project('small', [improved('2', 60, 90, 60)], null, { main: mainMeasures(100, 100), gate: gate('G', null) }), // 0%
+    ]));
+    await flush();
+    expect(total(8)).toBe('81.8%');  // (900 + 0) / 1100, not the mean 45%
+    expect(total(4)).toBe('1 of 2 gated');
+    expect(total(6)).toBe('1 pass, 0 fail');
+  });
+
+  it('coverage and the main-branch score sort, with missing values last', async () => {
+    mount(new FakeData([
+      project('a', [improved('1', 60, 90, 60)], null, { main: mainMeasures(100, 50) }),
+      project('b', [improved('2', 60, 90, 60)], null, { main: mainMeasures(100, 10) }),
+      project('c', [improved('3', 60, 90, 60)], null, { main: null }),
+    ]));
+    await flush();
+    root.querySelector<HTMLElement>('th[data-sort="coverage"]')!.click();
+    expect(rows()).toEqual(['b', 'a', 'c']);
+    root.querySelector<HTMLElement>('th[data-sort="coverage"]')!.click();
+    expect(rows()).toEqual(['a', 'b', 'c']);
   });
 });

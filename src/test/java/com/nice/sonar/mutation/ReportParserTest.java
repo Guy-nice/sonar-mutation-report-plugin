@@ -76,6 +76,8 @@ class ReportParserTest {
         .hasMessageContaining("smaller than the sum");
     assertThatThrownBy(() -> parse("{\"schemaVersion\":1,\"summary\":{\"overall\":{\"killed\":-1}}}"))
         .hasMessageContaining("negative");
+    assertThatThrownBy(() -> parse("{\"schemaVersion\":1,\"summary\":{\"overall\":{\"total\":-3,\"killed\":1}}}"))
+        .hasMessageContaining("total must not be negative, was -3");
   }
 
   @Test

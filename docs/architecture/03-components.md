@@ -13,13 +13,13 @@ C4Component
 
   Container_Boundary(java, "Java plugin") {
     Component(plugin, "MutationReportPlugin", "Plugin", "Registers all extensions.")
-    Component(sensor, "MutationReportSensor", "ProjectSensor", "Runs once per analysis. Only when sonar.mutation.reportPath is set.")
+    Component(sensor, "MutationReportSensor", "ProjectSensor", "Runs once per analysis. Only when sonar.mutation.reportPath is set. Refuses an agent diff-scope report on the main branch. FileLookup matches report paths.")
     Component(parser, "ReportParser", "Gson", "Validates schema major 1. Builds Report.")
     Component(report, "Report / Counts", "Value objects", "Immutable. score, alive, killedTotal, testStrength.")
     Component(metrics, "MutationMetrics", "Metrics", "Catalog: Base x Scope (overall, new_). Languages. Keys mutation_*.")
     Component(counts, "MutationCountsComputer", "MeasureComputer", "Sums additive counts of children. Folders get totals.")
     Component(percent, "MutationPercentComputer", "MeasureComputer", "Derives score, strength, density, shares, kill ratio.")
-    Component(pages, "MutationPages", "PageDefinition", "Registers overview (global) and project (component) pages.")
+    Component(pages, "MutationPages", "PageDefinition", "Registers overview (global), project (component) and Mutation breakdown (portfolio) pages.")
   }
 
   Rel(plugin, sensor, "registers")
@@ -45,6 +45,8 @@ C4Component
 - Sensor saves additive counts only. Percentages come from the computers. See [ADR 0002](adr/0002-counts-in-scanner-percentages-on-server.md).
 - Sensor saves per-file counts, project counts, per-language measures, one external issue per surviving or uncovered mutant.
 - Files not in the analysis are skipped. Mutants on an invalid line are skipped.
+- Report paths match the analysis exactly first, then without regard to letter case, `./` prefix or backslashes (Windows reports). Two files that differ only in case are never guessed. A report where no file matches logs a warning.
+- Main-branch guard: a report marked `sonar.mutation.source=agent` and `sonar.mutation.scope=diff` (any letter case) fails the scan when it has no pull request key and no branch name. Such a report covers changed lines only and would replace the main-branch analysis.
 - Languages: csharp, typescript, javascript, java, python, go. All others go to `other`.
 
 ## 3.2 TypeScript side
@@ -58,17 +60,23 @@ C4Component
 
   Container_Boundary(ts, "Dashboard pages") {
     Component(eo, "entry-overview.ts", "Entry", "Registers mutationreport/overview. One SonarApi per bundle.")
+    Component(epf, "entry-portfolio.ts", "Entry", "Registers mutationreport/portfolio (Mutation breakdown tab of a Portfolio).")
     Component(ep, "entry-project.ts", "Entry", "Registers mutationreport/project. Reads page context.")
     Component(ctx, "context.ts", "Pure", "Maps Sonar options to project, PR or branch.")
-    Component(ui, "ui/*", "DOM builders", "overview, projectPage, prList, prDetail, widgets. No framework.")
-    Component(model, "model.ts", "Pure", "Window, live, adoption, groupByPortfolio, bands, averages.")
-    Component(api, "api.ts: SonarApi", "DataSource", "Cache 5 min. Max 6 parallel. Pages of 500. Portfolio fallbacks.")
+    Component(ui, "ui/*", "DOM builders", "overview, portfolioPage, projectPage, prList, prDetail, widgets. No framework.")
+    Component(cols, "columns.ts", "Registry", "Portfolio breakdown columns as ratios of sums (coverage, reach, score). Extensible.")
+    Component(model, "model.ts", "Pure", "Window, live, adoption, groupByPortfolio, bands, averages, gate status (prGateStatus), whole-project values.")
+    Component(api, "api.ts: SonarApi", "DataSource", "Cache 5 min. Max 6 parallel. Pages of 500. Portfolio fallbacks. Reads the quality gate and main-branch measures.")
     Component(store, "store.ts", "localStorage", "Known adopters. Dormant projects for 24 h.")
     Component(types, "types.ts", "Types", "DataSource interface and result shapes.")
   }
 
   Rel(sonarui, eo, "mount")
   Rel(sonarui, ep, "mount")
+  Rel(epf, ui, "renderPortfolioPage")
+  Rel(ui, cols, "uses")
+  Rel(epf, api, "creates")
+  Rel(sonarui, epf, "mount")
   Rel(ep, ctx, "parse")
   Rel(eo, ui, "renderOverview")
   Rel(ep, ui, "renderProjectPage")
@@ -85,7 +93,8 @@ C4Component
 
 ### Rules in this side
 - UI depends on the `DataSource` interface, not on `SonarApi`. Tests and the dev harness use fakes.
-- `model.ts` has no I/O. All score and adoption math is here.
+- `model.ts` has no I/O. All score, adoption and gate-status math is here.
+- Gate result: Sonar checks only new-code conditions on a pull request. The overall `mutation_score` condition is shown as "Main" and never fails a PR (`prGateStatus`).
 - `store.ts` is a speed-up only. Every call swallows storage errors.
 - No framework. Plain DOM helpers in `ui/dom.ts`.
-- Build: `frontend/build.mjs` writes `overview.js` and `project.js` into `src/main/resources/static/`.
+- Build: `frontend/build.mjs` writes `overview.js`, `project.js` and `portfolio.js` into `src/main/resources/static/`.

@@ -1,8 +1,9 @@
+import { COLUMNS } from './columns';
 import { sonarBase } from './format';
 import { WINDOW_DAYS } from './model';
 import {
-  DEFAULT_THRESHOLD, type DataSource, type PortfolioBreakdown, type PortfolioRef, type FileRow, type MetricInfo, type PrResult, type ProjectRef, type ProjectResult,
-  type PullRequestRef, type SurvivorRow,
+  DEFAULT_THRESHOLD, type DataSource, type PortfolioBreakdown, type PortfolioRef, type FileRow, type MetricInfo, type PrResult, type ProjectGate, type ProjectRef,
+  type ProjectResult, type PullRequestRef, type SurvivorRow,
 } from './types';
 
 export const MAX_CONCURRENCY = 6;
@@ -13,8 +14,14 @@ export const SURVIVOR_RULES = 'external_mutation-report:survived,external_mutati
 export const PR_METRICS = [
   'new_mutation_score', 'mutation_threshold', 'new_mutation_total', 'new_mutation_killed', 'new_mutation_survived',
   'new_mutation_no_coverage', 'new_mutation_timed_out', 'new_mutation_memory_error', 'new_mutation_unknown',
-  'new_mutation_test_strength', 'new_mutation_score_before', 'mutation_run_duration'
+  'new_mutation_test_strength', 'new_mutation_score_before', 'mutation_run_duration',
+  // The pull request's score over the files it changed: the gate condition on `mutation_score` reads it.
+  'mutation_score',
 ];
+/** Main-branch measures of the whole project: coverage, and the inputs of mutation reach and score (all code scope). */
+export const MAIN_METRICS = [...new Set(
+  COLUMNS.filter((c) => ['coverage', 'reach', 'score'].includes(c.id)).flatMap((c) => c.inputs('overall')),
+)];
 const FILE_METRICS = ['new_mutation_score', 'new_mutation_alive', 'new_mutation_lines', 'mutation_score', 'new_mutation_total'];
 const MUTATION_DOMAIN = 'Mutation Analysis';
 
@@ -228,9 +235,44 @@ export class SonarApi implements DataSource {
         return Number.isNaN(age) || age <= WINDOW_DAYS;
       });
       const results = await Promise.all(prs.map((p) => this.prResult(project.key, p)));
-      return { project, prs: results, error: null };
+      // The gate and the whole-project numbers are only shown for components with mutation data.
+      const [gate, main] = results.some((r) => r.hasData)
+        ? await Promise.all([this.gate(project.key), this.mainMeasures(project.key)])
+        : [null, null];
+      return { project, prs: results, error: null, gate, main };
     } catch (e) {
       return { project, prs: [], error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /**
+   * The project's quality gate and its mutation conditions. Null when it cannot be read (no permission, an old server):
+   * the page then says "unknown", never "not gated".
+   */
+  private async gate(projectKey: string): Promise<ProjectGate | null> {
+    try {
+      const g = (await this.get<{ qualityGate?: { name: string; default?: boolean } }>('/api/qualitygates/get_by_project', { project: projectKey })).qualityGate;
+      if (!g) return null;
+      const detail = await this.get<{ conditions?: Array<{ metric: string; op: string; error: string }> }>('/api/qualitygates/show', { name: g.name });
+      // LT: the gate fails when the score is below `error`, so `error` is the lowest score that passes.
+      const min = (metric: string) => {
+        const c = (detail.conditions ?? []).find((x) => x.metric === metric && x.op === 'LT');
+        const n = c ? Number.parseFloat(c.error) : Number.NaN;
+        return Number.isNaN(n) ? null : { min: n };
+      };
+      return { name: g.name, isDefault: g.default === true, newCode: min('new_mutation_score'), overall: min('mutation_score') };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Main-branch measures of the whole project. Null when there is no main analysis or no permission. */
+  private async mainMeasures(projectKey: string): Promise<Record<string, number> | null> {
+    try {
+      const r = await this.get<{ component?: { measures?: RawMeasure[] } }>('/api/measures/component', { component: projectKey, metricKeys: MAIN_METRICS.join(',') });
+      return toMeasureMap(r.component?.measures ?? []);
+    } catch {
+      return null;
     }
   }
 

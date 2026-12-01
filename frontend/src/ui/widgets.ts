@@ -1,5 +1,5 @@
 import { fmtDuration, fmtInt, fmtPct, fmtPts } from '../format';
-import { BANDS, bandLabel, bandOf, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, wasPassing, type Adoption, type Band, type Distribution } from '../model';
+import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
 import type { PrResult } from '../types';
 import { h, type Child } from './dom';
 
@@ -84,12 +84,33 @@ export function pairedBarChart(rows: PairRow[], emptyText: string): HTMLElement 
       h('span', {}, h('b', {}), 'Threshold')));
 }
 
-/** "Fail -> Pass": the quality gate before and after the agent. Unknown sides show "-". */
-export function gateChange(before: boolean | null, after: boolean | null): HTMLElement {
-  const word = (v: boolean | null) => (v === null ? '-' : v ? 'Pass' : 'Fail');
-  return h('span', { class: 'md-gate' },
-    h('span', { class: 'a' }, word(before)), h('span', { class: 'arr' }, '→'),
-    h('span', { class: `b ${after === null ? '' : after ? 'ok' : 'bad'}` }, word(after)));
+/** Is the project's Sonar quality gate set to check mutation? Unknown (not readable) is "-", never "Not gated". */
+export function gatedCell(s: ProjectSummary): HTMLElement {
+  const st = gateStatus(s);
+  if (st === 'unknown') return h('span', { class: 'md-muted', title: 'The quality gate of this project could not be read' }, '-');
+  const name = s.gate?.name ?? '';
+  return st === 'not-gated'
+    ? h('span', { class: 'md-muted', title: `Quality gate "${name}" has no mutation condition` }, 'Not gated')
+    : h('span', { class: 'b', title: `Quality gate "${name}"` }, 'Gated');
+}
+
+/** The lowest score the gate accepts, per condition. */
+export function gateScoreCell(s: ProjectSummary): HTMLElement {
+  const text = gateScoreText(s.gate);
+  return text === null ? h('span', { class: 'md-muted' }, '-') : h('span', { title: `Quality gate "${s.gate?.name ?? ''}": the gate fails below these scores` }, text);
+}
+
+/**
+ * The gate's mutation conditions against the last pull request with mutation data. Bold coloured text, not a pill: the
+ * Status column next to it is a pill (the score band), and the two must not look alike.
+ */
+export function gateResultCell(st: GateStatus): HTMLElement {
+  switch (st) {
+    case 'pass': return h('span', { class: 'md-gate' }, h('span', { class: 'b ok' }, 'Pass'));
+    case 'fail': return h('span', { class: 'md-gate' }, h('span', { class: 'b bad' }, 'Fail'));
+    case 'no-data': return h('span', { class: 'md-muted', title: 'The last pull request has no score for the gate condition' }, 'No data');
+    default: return h('span', { class: 'md-muted' }, '-');
+  }
 }
 
 /** Signed point change with an arrow, green up and red down; "-" when unknown. */

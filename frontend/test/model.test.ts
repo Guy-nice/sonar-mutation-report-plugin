@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BANDS, adoption, bandLabel, bandOf, change, distribution, gateOf, groupByPortfolio, hasBefore, isLive, lastUpdated,
-  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, round1, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, wasPassing,
+  BANDS, adoption, bandLabel, bandOf, change, distribution, gateScoreText, gateStatus, prGateStatus, groupByPortfolio, hasBefore, isLive, lastUpdated,
+  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, wasPassing,
 } from '../src/model';
 import type { FileRow, PortfolioRef } from '../src/types';
-import { NOW, improved, makePr, noData, project } from './fixtures';
+import { NOW, gate, improved, mainMeasures, makePr, noData, project } from './fixtures';
 
 describe('isFailing / isPassing', () => {
   it('score below threshold fails', () => {
@@ -46,7 +46,6 @@ describe('PRs with data but no score', () => {
     expect(s.withData).toBe(2);
     expect(s.scanned?.pr.key).toBe('2');
     expect(s.after).toBeNull();
-    expect(gateOf(s)).toEqual({ before: null, after: null });
   });
 });
 
@@ -103,15 +102,10 @@ describe('summarizeProject', () => {
     expect(s.scanned?.pr.key).toBe('1');
     expect(s).toMatchObject({ before: 50, after: 70, change: 20, durationSec: 600 });
     expect(s.scanDate).toBe(res.prs[0].pr.analysisDate);
-    expect(gateOf(s)).toEqual({ before: false, after: false });
   });
-  it('gate before and after: Fail -> Pass', () => {
-    expect(gateOf(summarizeProject(project('p', [improved('1', 78, 84, 1)]), NOW))).toEqual({ before: false, after: true });
-  });
-  it('a PR from an agent that does not report the first score: no before, no change, gate after only', () => {
+  it('a PR from an agent that does not report the first score: no before, no change', () => {
     const s = summarizeProject(project('p', [makePr('1', { score: 90 })]), NOW);
     expect(s).toMatchObject({ before: null, after: 90, change: null, durationSec: null });
-    expect(gateOf(s)).toEqual({ before: null, after: true });
   });
   it('zero PRs: nulls not zeros', () => {
     const s = summarizeProject(project('p', []), NOW);
@@ -122,7 +116,6 @@ describe('summarizeProject', () => {
     expect(s.total).toBe(2);
     expect(s.withData).toBe(0);
     expect(s.scanned).toBeNull();
-    expect(gateOf(s)).toEqual({ before: null, after: null });
   });
   it('keeps the error', () => {
     expect(summarizeProject(project('p', [], 'boom'), NOW).error).toBe('boom');
@@ -263,5 +256,82 @@ describe('groupByPortfolio and adoption', () => {
   it('adoption: nothing active gives null, not 0 or NaN; errored components are not counted', () => {
     expect(adoption([], teams)).toMatchObject({ active: 0, adopted: 0, pct: null, byPortfolio: [] });
     expect(adoption([summarizeProject(project('e', [noData('1')], 'HTTP 500'), NOW)], teams).active).toBe(0);
+  });
+});
+
+describe('prGateStatus: one pull request against the gate', () => {
+  const pr = (score: number | null) => improved('1', 50, 90, 1, { score });
+  it('unknown without a gate; not gated without a mutation condition', () => {
+    expect(prGateStatus(null, pr(90))).toBe('unknown');
+    expect(prGateStatus(gate('Sonar way', null), pr(90))).toBe('not-gated');
+  });
+  it('pass at the minimum, fail under it; no score or no PR is no data', () => {
+    expect(prGateStatus(gate('G', 80), pr(80))).toBe('pass');
+    expect(prGateStatus(gate('G', 80), pr(79.9))).toBe('fail');
+    expect(prGateStatus(gate('G', 80), pr(null))).toBe('no-data');
+    expect(prGateStatus(gate('G', 80), null)).toBe('no-data');
+  });
+  it('a gate with only the main-branch condition never fails a pull request (Sonar does not check it there)', () => {
+    expect(prGateStatus(gate('G', null, 80), pr(10))).toBe('no-data');
+  });
+});
+
+describe('gateStatus: the real quality gate, mutation conditions only', () => {
+  const sum = (prs: Parameters<typeof project>[1], g: ReturnType<typeof gate> | null) => summarizeProject(project('p', prs, null, { gate: g }), NOW);
+
+  it('is unknown when the gate could not be read', () => {
+    expect(gateStatus(sum([improved('1', 60, 90, 1)], null))).toBe('unknown');
+  });
+
+  it('is not gated when the gate has no mutation condition, whatever the score', () => {
+    expect(gateStatus(sum([improved('1', 80, 100, 1)], gate('Sonar way', null, null)))).toBe('not-gated');
+  });
+
+  it('passes at exactly the minimum and fails just under it (the gate fails when the score is below)', () => {
+    expect(gateStatus(sum([improved('1', 60, 80, 1)], gate('G', 80)))).toBe('pass');
+    expect(gateStatus(sum([improved('1', 60, 79.9, 1)], gate('G', 80)))).toBe('fail');
+  });
+
+  it('the overall condition is not evaluated on a pull request, as in Sonar (D12)', () => {
+    const pr = improved('1', 60, 90, 1, { measures: { new_mutation_score: 90, mutation_score: 60 } });
+    expect(gateStatus(sum([pr], gate('G', 80, 70)))).toBe('pass');
+    expect(gateStatus(sum([improved('1', 60, 70, 1, { measures: { new_mutation_score: 70, mutation_score: 90 } })], gate('G', 80, 70)))).toBe('fail');
+  });
+
+  it('is "no-data" when the gate checks mutation but the last pull request has no score', () => {
+    expect(gateStatus(sum([makePr('1', { score: null, measures: {} })], gate('G', 80)))).toBe('no-data');
+    expect(gateStatus(sum([noData('1')], gate('G', 80)))).toBe('no-data');
+  });
+
+  it('uses the most recent pull request with mutation data', () => {
+    const prs = [improved('old', 40, 50, 1, { hours: 100 }), improved('new', 60, 95, 1, { hours: 2 })];
+    expect(gateStatus(sum(prs, gate('G', 80)))).toBe('pass');
+  });
+});
+
+describe('gateScoreText', () => {
+  it('names each condition with its lowest passing score', () => {
+    expect(gateScoreText(gate('G', 80, 70))).toBe('New code \u2265 80%, Main \u2265 70%');
+    expect(gateScoreText(gate('G', null, 70.5))).toBe('Main \u2265 70.5%');
+  });
+  it('is null when there is no mutation condition or no gate', () => {
+    expect(gateScoreText(gate('G', null, null))).toBeNull();
+    expect(gateScoreText(null)).toBeNull();
+  });
+});
+
+describe('overallOf: whole-project values as ratios of sums', () => {
+  it('weights big projects more and ignores unknown projects', () => {
+    const o = overallOf([mainMeasures(1000, 100), mainMeasures(100, 100), null]);
+    expect(o.coverage).toBeCloseTo(81.8, 1);
+    expect(o.score).toBeNull();
+    expect(o.reach).toBeNull();
+  });
+  it('mutation score and reach come from killed / total and mutation lines / ncloc', () => {
+    const o = overallOf([mainMeasures(10, 0, { killed: 8, total: 10, lines: 50, ncloc: 1000 })]);
+    expect(o).toEqual({ coverage: 100, score: 80, reach: 5 });
+  });
+  it('is all null with nothing known', () => {
+    expect(overallOf([null])).toEqual({ coverage: null, score: null, reach: null });
   });
 });

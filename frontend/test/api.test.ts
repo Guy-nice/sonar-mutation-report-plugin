@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_TTL_MS, MAX_CONCURRENCY, PAGE_SIZE, SonarApi, parseOperator, toMeasureMap } from '../src/api';
+import { CACHE_TTL_MS, MAIN_METRICS, MAX_CONCURRENCY, PAGE_SIZE, SonarApi, parseOperator, toMeasureMap } from '../src/api';
 
 type Handler = (url: string) => unknown | Promise<unknown> | { status: number };
 
@@ -316,5 +316,90 @@ describe('listPortfolios', () => {
     const page = (p: number) => ({ paging: { total: PAGE_SIZE + 1 }, components: Array.from({ length: p === 1 ? PAGE_SIZE : 1 }, (_, i) => ({ key: `k${p}-${i}` })) });
     const { fn } = fakeFetch((url) => (url.includes('/api/views/list') ? { views: [{ key: 'big', name: 'Big' }] } : page(url.includes('p=2') ? 2 : 1)));
     expect((await new SonarApi(fn).listPortfolios())[0].projectKeys).toHaveLength(PAGE_SIZE + 1);
+  });
+});
+
+describe('loadProject: quality gate and whole-project measures', () => {
+  const GATE = { name: 'Mutation Score Gate', default: false };
+  const CONDITIONS = [
+    { id: '1', metric: 'coverage', op: 'LT', error: '80' },
+    { id: '2', metric: 'new_mutation_score', op: 'LT', error: '80' },
+    { id: '3', metric: 'mutation_score', op: 'LT', error: '70.5' },
+  ];
+  /** A project with one PR that has mutation data, and a server that answers the gate and main-branch calls. */
+  const server = (over: { gate?: unknown; show?: unknown; main?: unknown } = {}) => fakeFetch((url) => {
+    if (url.includes('project_pull_requests')) return prList(1);
+    if (url.includes('qualitygates/get_by_project')) return over.gate ?? { qualityGate: GATE };
+    if (url.includes('qualitygates/show')) return over.show ?? { name: GATE.name, conditions: CONDITIONS };
+    if (url.includes('pullRequest=')) return { component: { measures: [{ metric: 'new_mutation_score', period: { value: '90' } }] } };
+    return over.main ?? { component: { measures: [{ metric: 'lines_to_cover', value: '200' }, { metric: 'uncovered_lines', value: '50' }] } };
+  });
+
+  it('reads the gate name and the lowest passing score of the two mutation conditions only', async () => {
+    const { fn, calls } = server();
+    const res = await new SonarApi(fn).loadProject({ key: 'p', name: 'p' });
+    expect(res.gate).toEqual({ name: 'Mutation Score Gate', isDefault: false, newCode: { min: 80 }, overall: { min: 70.5 } });
+    expect(calls).toContain('/api/qualitygates/get_by_project?project=p');
+    expect(calls.some((c) => c.includes('qualitygates/show?name=Mutation%20Score%20Gate'))).toBe(true);
+  });
+
+  it('a gate with no mutation condition has newCode and overall null (Not gated)', async () => {
+    const { fn } = server({ show: { name: 'Sonar way', conditions: [{ id: '1', metric: 'coverage', op: 'LT', error: '80' }] } });
+    expect((await new SonarApi(fn).loadProject({ key: 'p', name: 'p' })).gate).toEqual({ name: 'Mutation Score Gate', isDefault: false, newCode: null, overall: null });
+  });
+
+  it('ignores a condition with another operator, so a GT rule is never read as a minimum', async () => {
+    const { fn } = server({ show: { name: 'G', conditions: [{ id: '1', metric: 'new_mutation_score', op: 'GT', error: '10' }] } });
+    expect((await new SonarApi(fn).loadProject({ key: 'p', name: 'p' })).gate?.newCode).toBeNull();
+  });
+
+  it('the gate is null (unknown) when the server refuses it, and the project still loads', async () => {
+    const { fn } = fakeFetch((url) => {
+      if (url.includes('project_pull_requests')) return prList(1);
+      if (url.includes('qualitygates')) return { status: 403 };
+      if (url.includes('pullRequest=')) return { component: { measures: [{ metric: 'new_mutation_score', period: { value: '90' } }] } };
+      return { component: { measures: [] } };
+    });
+    const res = await new SonarApi(fn).loadProject({ key: 'p', name: 'p' });
+    expect(res.error).toBeNull();
+    expect(res.gate).toBeNull();
+    expect(res.prs[0].hasData).toBe(true);
+  });
+
+  it('reads the main-branch measures without a pullRequest parameter', async () => {
+    const { fn, calls } = server();
+    const res = await new SonarApi(fn).loadProject({ key: 'p', name: 'p' });
+    expect(res.main).toEqual({ lines_to_cover: 200, uncovered_lines: 50 });
+    const main = calls.find((c) => c.includes('measures/component') && !c.includes('pullRequest='))!;
+    for (const k of MAIN_METRICS) expect(main).toContain(k);
+    expect(MAIN_METRICS.length).toBeLessThanOrEqual(15);
+  });
+
+  it('main measures are null when the server has no main analysis', async () => {
+    const { fn } = fakeFetch((url) => {
+      if (url.includes('project_pull_requests')) return prList(1);
+      if (url.includes('qualitygates/get_by_project')) return { qualityGate: GATE };
+      if (url.includes('qualitygates/show')) return { name: GATE.name, conditions: [] };
+      if (url.includes('pullRequest=')) return { component: { measures: [{ metric: 'new_mutation_score', period: { value: '90' } }] } };
+      return { status: 404 };
+    });
+    expect((await new SonarApi(fn).loadProject({ key: 'p', name: 'p' })).main).toBeNull();
+  });
+
+  it('a project without mutation data costs no gate or main-branch call', async () => {
+    const { fn, calls } = fakeFetch((url) => (url.includes('project_pull_requests') ? prList(1) : { component: { measures: [] } }));
+    const res = await new SonarApi(fn).loadProject({ key: 'p', name: 'p' });
+    expect(res.gate).toBeNull();
+    expect(res.main).toBeNull();
+    expect(calls.some((c) => c.includes('qualitygates'))).toBe(false);
+    expect(calls.filter((c) => c.includes('measures/component') && !c.includes('pullRequest='))).toHaveLength(0);
+  });
+
+  it('asks the gate conditions once per gate, not once per project', async () => {
+    const { fn, calls } = server();
+    const api = new SonarApi(fn);
+    await api.loadProject({ key: 'p', name: 'p' });
+    await api.loadProject({ key: 'q', name: 'q' });
+    expect(calls.filter((c) => c.includes('qualitygates/show'))).toHaveLength(1);
   });
 });
