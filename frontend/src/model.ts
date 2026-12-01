@@ -120,8 +120,9 @@ export function gateStatus(s: ProjectSummary): GateStatus {
   const check = (cond: { min: number } | null, value: number | undefined | null) => {
     if (cond) checks.push(value === undefined || value === null ? null : value >= cond.min);
   };
+  // Sonar evaluates only new-code conditions on a pull request (verified on sonartest: PR with mutation_score 75 under a
+  // 'mutation_score < 80' condition still passes). The overall condition would only apply to a main-branch analysis.
   check(g.newCode, s.scanned?.score);
-  check(g.overall, s.scanned?.measures.mutation_score);
   if (checks.includes(false)) return 'fail';
   return checks.includes(true) ? 'pass' : 'no-data';
 }
@@ -129,7 +130,7 @@ export function gateStatus(s: ProjectSummary): GateStatus {
 /** "New code at least 80%, Changed files at least 70%", or null when the gate has no mutation condition. */
 export function gateScoreText(g: ProjectGate | null): string | null {
   if (!g) return null;
-  const parts = [g.newCode ? `New code \u2265 ${g.newCode.min}%` : null, g.overall ? `Changed files \u2265 ${g.overall.min}%` : null].filter((x) => x !== null);
+  const parts = [g.newCode ? `New code \u2265 ${g.newCode.min}%` : null, g.overall ? `Changed files \u2265 ${g.overall.min}% (not checked on PRs)` : null].filter((x) => x !== null);
   return parts.length ? parts.join(', ') : null;
 }
 

@@ -282,10 +282,10 @@ describe('gateStatus: the real quality gate, mutation conditions only', () => {
     expect(gateStatus(sum([improved('1', 60, 79.9, 1)], gate('G', 80)))).toBe('fail');
   });
 
-  it('any failed condition fails; a condition with no measure is not evaluated, as in Sonar', () => {
+  it('the overall condition is not evaluated on a pull request, as in Sonar (D12)', () => {
     const pr = improved('1', 60, 90, 1, { measures: { new_mutation_score: 90, mutation_score: 60 } });
-    expect(gateStatus(sum([pr], gate('G', 80, 70)))).toBe('fail');
-    expect(gateStatus(sum([improved('1', 60, 90, 1)], gate('G', 80, 70)))).toBe('pass');
+    expect(gateStatus(sum([pr], gate('G', 80, 70)))).toBe('pass');
+    expect(gateStatus(sum([improved('1', 60, 70, 1, { measures: { new_mutation_score: 70, mutation_score: 90 } })], gate('G', 80, 70)))).toBe('fail');
   });
 
   it('is "no-data" when the gate checks mutation but the last pull request has no score', () => {
@@ -301,8 +301,8 @@ describe('gateStatus: the real quality gate, mutation conditions only', () => {
 
 describe('gateScoreText', () => {
   it('names each condition with its lowest passing score', () => {
-    expect(gateScoreText(gate('G', 80, 70))).toBe('New code \u2265 80%, Changed files \u2265 70%');
-    expect(gateScoreText(gate('G', null, 70.5))).toBe('Changed files \u2265 70.5%');
+    expect(gateScoreText(gate('G', 80, 70))).toBe('New code \u2265 80%, Changed files \u2265 70% (not checked on PRs)');
+    expect(gateScoreText(gate('G', null, 70.5))).toBe('Changed files \u2265 70.5% (not checked on PRs)');
   });
   it('is null when there is no mutation condition or no gate', () => {
     expect(gateScoreText(gate('G', null, null))).toBeNull();

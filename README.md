@@ -100,7 +100,7 @@ Sonar changes: no other metric, gate, rule or plugin is touched.
     - **Gated / Gate score / Gate result** come from the project's real Sonar quality gate, not from the agent's
       threshold. *Gated* = the gate has a condition on `new_mutation_score` or `mutation_score`; *Not gated* = it has
       none; "-" = the gate cannot be read (never shown as "Not gated"). *Gate score* = the lowest score the gate
-      accepts ("New code >= 80%, Changed files >= 70%"). *Gate result* = the last pull request against those scores
+      accepts ("New code >= 80%, Changed files >= 70% (not checked on PRs)"). *Gate result* = the last pull request against those scores
       (Pass, Fail, or No data when it has no score for the condition). A condition with no measure is not evaluated,
       as in Sonar. The gate is read for components with mutation data only (two calls, cached per gate).
     - **Coverage (all code)** is Sonar's coverage of the main branch (lines and branch conditions). **Mutation score

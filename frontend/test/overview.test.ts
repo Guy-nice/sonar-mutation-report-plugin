@@ -497,7 +497,7 @@ describe('overview: real quality gate and the whole project', () => {
     ]));
     await flush();
     expect(cell('ok', 'gated')).toBe('Gated');
-    expect(cell('ok', 'gate-score')).toBe('New code \u2265 80%, Changed files \u2265 70%');
+    expect(cell('ok', 'gate-score')).toBe('New code \u2265 80%, Changed files \u2265 70% (not checked on PRs)');
     expect(cell('bad', 'gate-score')).toBe('New code \u2265 80%');
     expect(cell('ok', 'gate-result')).toBe('Pass');
     expect(cell('bad', 'gate-result')).toBe('Fail');
@@ -530,11 +530,11 @@ describe('overview: real quality gate and the whole project', () => {
     expect(cell('p', 'gate-result')).toBe('No data');
   });
 
-  it('the overall condition is checked against the pull request mutation_score', async () => {
+  it('the overall condition is not evaluated on a pull request, as in Sonar', async () => {
     const pr = improved('1', 60, 90, 60, { measures: { new_mutation_score: 90, mutation_score: 65 } });
     mount(new FakeData([project('p', [pr], null, { gate: gate('G', 80, 70) })]));
     await flush();
-    expect(cell('p', 'gate-result')).toBe('Fail');
+    expect(cell('p', 'gate-result')).toBe('Pass');
   });
 
   it('shows coverage of all code and the main-branch mutation score with the reach in the tooltip', async () => {
