@@ -267,7 +267,7 @@ describe('overview', () => {
     expect(root.querySelector('[data-card="scores"] [data-bar="Platform"] .p')?.textContent).toBe('78% → 95%');
     expect(root.querySelector('[data-card="distribution"] [data-part="killed"]')?.textContent).toBe('102');
     expect(root.querySelector('[data-card="distribution"] [data-part="alive"]')?.textContent).toBe('18');
-    expect(root.querySelector('.md-legend')?.textContent).toContain('Needs Work (<75%)');
+    expect(root.querySelector('.md-legend')?.textContent).toContain('Needs Work (<80%)');
     expect(root.querySelector('.md-sub')?.textContent).toBe('Mutation Score Dashboard • Last updated: 2026-10-05 • 2 live components in 2 portfolios');
   });
 

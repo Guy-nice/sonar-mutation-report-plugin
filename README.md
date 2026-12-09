@@ -7,7 +7,7 @@ The plugin **runs no mutation testing** and knows nothing about languages. An ex
 mutation tools (Stryker, PIT, mutmut, ...), improves the tests, and writes one JSON report. During the
 normal Sonar scan the plugin reads that file and publishes its numbers.
 
-> **Status: v1.4.0, ready for production (Sonar 2026.1.x).** The plugin publishes the mutation report as Sonar
+> **Status: v1.4.1, ready for production (Sonar 2026.1.x).** The plugin publishes the mutation report as Sonar
 > measures, raises survivors as issues, and adds three read-only pages: the **Mutation overview** (managers), the
 > **Mutation** project page, and the **Mutation breakdown** tab on every Sonar Portfolio. Since 1.4.0 the pages
 > show the project's real quality gate and the whole project (coverage and main-branch mutation score). See
@@ -125,7 +125,7 @@ Sonar changes: no other metric, gate, rule or plugin is touched.
 Definitions (the same on every page): **before** = `new_mutation_score_before`, the new-code score of the agent's
 first run; **after** = `new_mutation_score`, the final score; **change** = after minus before, in points, from the one-decimal values shown (ties round up, like Sonar);
 **gate result** = the new-code score of the pull request against the component's Sonar quality gate (`new_mutation_score`; the `mutation_score` condition is not checked on a pull request); the agent's `mutation_threshold` is the black tick on the bars; **status band** =
-Excellent (90%+), Good (85-89%), Fair (75-84%), Needs Work (<75%) of the after score (a presentation aid; the quality
+Excellent (90%+), Good (85-89%), Fair (80-84%), Needs Work (<80%) of the after score (a presentation aid; the quality
 gate is still the threshold); **component row** = the component's most recent PR with mutation data (its scan date,
 scores and time); **time taken** = `mutation_run_duration`, the whole agent run; **averages** are means over the
 PRs (or components) that report both scores; **mutant distribution** = killed vs alive (survived + no coverage)
@@ -432,6 +432,7 @@ server runs: Administration > Marketplace > Installed, or `GET /api/plugins/inst
 
 | Version | Date | Changes |
 |---|---|---|
+| 1.4.1 | 2026-12-09 | **Fix: a score below 80% is no longer "Fair".** The status bands are now Excellent 90%+, Good 85-89%, Fair 80-84% and Needs Work below 80% (before: Fair started at 75%). This changes only the label, pill colour and legend on the overview, project, and pull request pages. Metrics, quality gates and the report format are unchanged. |
 | 1.4.0 | 2026-12-01 | **The overview shows the real quality gate and the whole project.** New columns Gated, Gate score and Gate result read the project's Sonar quality gate (the old "Mutation gate" compared the score with the agent's threshold, so a project could read "Pass" while its gate had no mutation condition). New columns Coverage (all code) and Mutation score (main) show the whole project next to the pull request numbers. Portfolio and total rows use ratios of sums. The table no longer overflows its card, and fits at 1280 px. The project page shows the same real gate (Gated, Gate score, Gate result) and no longer the agent-threshold "Mutation gate". The main-branch guard reads the agent mark without regard to case. Report paths that differ in letter case, `./` prefix or backslashes still match their files (a Windows report gave "0 files, 0 issues" before), and a report where no file matches logs a warning. A negative `total` gets a clear message. |
 | 1.3.0 | 2026-11-30 | **Portfolio breakdown: a Pull requests (30 days) view and an adoption summary.** Mutation results are published mostly on pull requests, not on the main branch, so on a portfolio like CXIA (64 projects) every main-branch mutation column was empty. The new view lists each project's latest pull request with mutation data (score before and after, survived, no coverage, scan date), with a weighted total, and the adoption card shows how many active projects use mutation testing. The Overall and New code views say why their mutation columns are empty and link to it. |
 | 1.2.1 | 2026-11-30 | **Fix: the breakdown page's Coverage column counted lines only** (72.7% on a portfolio where Sonar shows 69.3%). It now uses Sonar's own formula: covered lines and covered branch conditions / lines and conditions to cover, so a portfolio total matches Sonar's portfolio page. |

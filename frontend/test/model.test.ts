@@ -3,6 +3,7 @@ import {
   BANDS, adoption, bandLabel, bandOf, change, distribution, gateScoreText, gateStatus, prGateStatus, groupByPortfolio, hasBefore, isLive, lastUpdated,
   inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, wasPassing,
 } from '../src/model';
+import { bandPill, legend } from '../src/ui/widgets';
 import type { FileRow, PortfolioRef } from '../src/types';
 import { NOW, gate, improved, mainMeasures, makePr, noData, project } from './fixtures';
 
@@ -178,13 +179,29 @@ describe('sortFilesWeakestFirst', () => {
   });
 });
 
+describe('status pill and legend use the same bands', () => {
+  it.each([[79.9, 'needs', 'Needs Work'], [80, 'fair', 'Fair'], [84.9, 'fair', 'Fair'], [85, 'good', 'Good'], [90, 'excellent', 'Excellent']])(
+    'score %s shows %s',
+    (score, band, label) => {
+      const pill = bandPill(score);
+      expect(pill.getAttribute('data-band')).toBe(band);
+      expect(pill.textContent).toBe(label);
+    },
+  );
+  it('legend lists the ranges', () => {
+    expect(legend().textContent).toBe('Excellent (90%+)Good (85–89%)Fair (80–84%)Needs Work (<80%)');
+  });
+});
+
 describe('bandOf', () => {
   it('maps scores to Excellent / Good / Fair / Needs Work at the documented edges', () => {
     expect(bandOf(90)).toBe('excellent');
     expect(bandOf(89.9)).toBe('good');
     expect(bandOf(85)).toBe('good');
     expect(bandOf(84.9)).toBe('fair');
-    expect(bandOf(75)).toBe('fair');
+    expect(bandOf(80)).toBe('fair');
+    expect(bandOf(79.9)).toBe('needs');
+    expect(bandOf(75)).toBe('needs');
     expect(bandOf(74.9)).toBe('needs');
     expect(bandOf(0)).toBe('needs');
     expect(BANDS.map((b) => bandLabel(b.band))).toEqual(['Excellent', 'Good', 'Fair', 'Needs Work']);
