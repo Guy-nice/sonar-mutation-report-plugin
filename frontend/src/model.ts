@@ -206,8 +206,8 @@ export type Band = 'excellent' | 'good' | 'fair' | 'needs';
 export const BANDS: Array<{ band: Band; label: string; range: string; min: number }> = [
   { band: 'excellent', label: 'Excellent', range: '90%+', min: 90 },
   { band: 'good', label: 'Good', range: '85–89%', min: 85 },
-  { band: 'fair', label: 'Fair', range: '75–84%', min: 75 },
-  { band: 'needs', label: 'Needs Work', range: '<75%', min: -Infinity },
+  { band: 'fair', label: 'Fair', range: '80–84%', min: 80 },
+  { band: 'needs', label: 'Needs Work', range: '<80%', min: -Infinity },
 ];
 
 /** Presentation band of a mutation score. This is not the quality gate: the gate is the per-project threshold. */
