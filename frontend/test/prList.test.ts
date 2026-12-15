@@ -74,11 +74,17 @@ describe('PR list', () => {
       { date: '2026-09-20T08:00:00Z', score: 77.8 }, { date: '2026-09-25T08:00:00Z', score: 77.8 },
       { date: '2026-10-01T08:00:00Z', score: 88.1 }, { date: '2026-10-04T08:00:00Z', score: 88.1 },
     ];
+    const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+    /** The page with the score card filled: the history arrives after the first paint. */
+    const render = async (d: FakeData, branch?: string) => {
+      await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW, branch);
+      await flush();
+    };
 
     it('draws the main branch score with a dot where it changed, and says the score now and the previous score', async () => {
       const d = data();
       d.history[''] = HISTORY;
-      await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW);
+      await render(d);
       expect(d.calls).toContain('loadScoreHistory:p:');
       expect(line().querySelector('h2')?.textContent).toBe('Mutation score over time: main branch');
       // "before" is not used here: on these pages it means new_mutation_score_before of a pull request
@@ -91,7 +97,7 @@ describe('PR list', () => {
     it('a pull request score is not on the line: only the analyses of the branch are', async () => {
       const d = data();
       d.history[''] = HISTORY;
-      await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW);
+      await render(d);
       expect(cell('14', 'score')).toContain('70.9%');
       expect(line().textContent).not.toContain('70.9%');
     });
@@ -99,7 +105,7 @@ describe('PR list', () => {
     it('reads the branch the page is opened on', async () => {
       const d = data();
       d.history['release-1'] = [{ date: '2026-10-02T08:00:00Z', score: 61 }];
-      await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW, 'release-1');
+      await render(d, 'release-1');
       expect(d.calls).toContain('loadScoreHistory:p:release-1');
       expect(line().querySelector('h2')?.textContent).toBe('Mutation score over time: branch release-1');
       expect(line().querySelector('[data-line="now"]')?.textContent).toBe('61.0% since 2026-10-02');
@@ -107,7 +113,7 @@ describe('PR list', () => {
     });
 
     it('a branch with no mutation score gets a message, no chart', async () => {
-      await renderPrList(root, data(), { key: 'p', name: 'p' }, () => {}, () => NOW);
+      await render(data());
       expect(line().textContent).toContain('no analysis with a mutation score yet');
       expect(line().querySelector('svg')).toBeNull();
     });
@@ -115,7 +121,7 @@ describe('PR list', () => {
     it('a history that cannot be read is said to be unknown, not "no score"', async () => {
       const d = data();
       d.history[''] = null;
-      await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW);
+      await render(d);
       expect(line().textContent).toContain('cannot be read');
       expect(line().textContent).not.toContain('no analysis with a mutation score yet');
       expect(line().querySelector('svg')).toBeNull();
@@ -123,7 +129,7 @@ describe('PR list', () => {
     });
 
     it('says what the score covers: the files of the report, and every analysis Sonar keeps', async () => {
-      await renderPrList(root, data(), { key: 'p', name: 'p' }, () => {}, () => NOW);
+      await render(data());
       expect(line().querySelector('.md-note2')?.textContent).toContain('the whole repository only when the run mutated all of it');
       expect(line().querySelector('.md-note2')?.textContent).toContain('not limited to the last 30 days');
     });
@@ -131,9 +137,32 @@ describe('PR list', () => {
     it('labels only the first and the last change when the score changed many times', async () => {
       const d = data();
       d.history[''] = Array.from({ length: 12 }, (_, i) => ({ date: `2026-09-${String(10 + i).padStart(2, '0')}T08:00:00Z`, score: 50 + i }));
-      await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW);
+      await render(d);
       expect(dots()).toHaveLength(12);
       expect([...line().querySelectorAll('text.val')].map((t) => t.textContent)).toEqual(['50.0%', '61.0%']);
+    });
+
+    it('the pull request list is painted before the history arrives: the card says loading, then gets the line', async () => {
+      const d = data();
+      let arrive: (points: typeof HISTORY) => void = () => {};
+      d.loadScoreHistory = () => new Promise((resolve) => { arrive = resolve; });
+      await renderPrList(root, d, { key: 'p', name: 'p' }, () => {}, () => NOW);
+      expect(keys()).toEqual(['14', '13', '12', '10']);
+      expect(line().querySelector('[data-line="loading"]')?.textContent).toBe('Loading the score history...');
+      expect(line().querySelector('svg')).toBeNull();
+      arrive(HISTORY);
+      await flush();
+      expect(line().querySelector('[data-line="loading"]')).toBeNull();
+      expect(line().querySelector('[data-line="now"]')?.textContent).toContain('88.1% since 2026-10-01');
+      expect([...root.querySelectorAll('[data-card]')].map((c) => c.getAttribute('data-card')).slice(0, 3)).toEqual(['component', 'line', 'details']);
+    });
+
+    it('a history read that fails does not break the page: the card says it cannot be read', async () => {
+      const d = data();
+      d.loadScoreHistory = () => Promise.reject(new Error('boom'));
+      await render(d);
+      expect(keys()).toEqual(['14', '13', '12', '10']);
+      expect(line().textContent).toContain('cannot be read');
     });
   });
 

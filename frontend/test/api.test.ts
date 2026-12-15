@@ -255,6 +255,12 @@ describe('loadScoreHistory', () => {
     expect(calls[0]).not.toContain('branch=');
   });
 
+  it('gives the analyses oldest first, whatever the order of the answer', async () => {
+    const mixed = { paging: { total: 3 }, measures: [{ metric: 'mutation_score', history: [
+      { date: '2026-10-01T08:00:00+0000', value: '88.1' }, { date: '2026-09-20T08:00:00+0000', value: '77.8' }, { date: '2026-10-04T09:30:00+0200', value: '93.6' }] }] };
+    expect((await new SonarApi(fakeFetch(() => mixed).fn).loadScoreHistory('p'))?.map((p) => p.score)).toEqual([77.8, 88.1, 93.6]);
+  });
+
   it('asks for a named branch', async () => {
     const { fn, calls } = fakeFetch(() => history);
     await new SonarApi(fn).loadScoreHistory('p', 'release-1');

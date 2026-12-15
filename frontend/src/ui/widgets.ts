@@ -162,15 +162,16 @@ const MAX_LINE_LABELS = 8;
 
 /**
  * The `mutation_score` of a branch over its analyses, as one line: the score a merged pull request left there.
- * A dot marks each analysis where the score changed. `points` is null when the history cannot be read.
- * `branch` is undefined for the main branch.
+ * A dot marks each analysis where the score changed. `points` is null when the history cannot be read and
+ * 'loading' while it is read. `branch` is undefined for the main branch.
  */
-export function scoreLineCard(points: ScorePoint[] | null, branch?: string): HTMLElement {
+export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: string): HTMLElement {
   const title = `Mutation score over time: ${branch ? `branch ${branch}` : 'main branch'}`;
   const note = h('p', { class: 'md-note2' },
     'The score of the branch at each analysis that Sonar keeps (measure mutation_score); the line is not limited to the last 30 days. '
     + 'The score counts the files in the mutation report of that analysis: the whole repository only when the run mutated all of it. '
     + 'A pull request changes it only after the merge, when the branch is analyzed again.');
+  if (points === 'loading') return card(title, 'line', h('p', { class: 'md-muted', 'data-line': 'loading' }, 'Loading the score history...'), note);
   if (points === null) return card(title, 'line', h('p', { class: 'md-empty' }, 'The score history of this branch cannot be read.'), note);
   if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'), note);
 

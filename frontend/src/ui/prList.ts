@@ -29,7 +29,7 @@ export async function renderPrList(
   root.replaceChildren(box);
   box.append(h('h1', {}, `Mutation - ${project.name}`), h('p', { class: 'md-muted' }, 'Loading pull requests...'));
 
-  const [res, portfolios, history] = await Promise.all([data.loadProject(project), data.listPortfolios(), data.loadScoreHistory(project.key, branch)]);
+  const [res, portfolios] = await Promise.all([data.loadProject(project), data.listPortfolios()]);
   const teams = portfolios.filter((p) => p.projectKeys.includes(project.key)).map((p) => p.name);
   clear(box);
   const title = `Mutation - ${project.name}`;
@@ -111,9 +111,10 @@ export async function renderPrList(
     h('p', { class: 'md-note2' }, 'Its most recent pull request with mutation data: the same numbers as its row on the Mutation overview.'));
 
   box.prepend(h('a', { class: 'md-back', href: `${sonarBase()}/extension/mutationreport/overview`, 'data-action': 'back' }, '← Mutation overview'));
+  const lineCard = scoreLineCard('loading', branch);
   box.append(
     componentCard,
-    scoreLineCard(history, branch),
+    lineCard,
     card('Pull Requests', 'details',
       h('div', { class: 'md-filters' }, 'Status ',
         select('status', [['all', 'All'], ['failing', 'Failing'], ['passing', 'Passing'], ['nodata', 'No data']], (v) => { status = v as StatusFilter; }),
@@ -128,4 +129,6 @@ export async function renderPrList(
         pairedBarChart(recent.map((r) => ({ key: r.pr.key, label: `#${r.pr.key} ${r.pr.title}`, before: r.scoreBefore, after: r.score as number, tick: r.threshold })), 'No scored pull requests.')),
       distributionCard(DISTRIBUTION_TITLE, distribution(inWin))));
   paintTable();
+  // Not awaited: a long history must not delay the pull request list. The card is filled when the history arrives.
+  void data.loadScoreHistory(project.key, branch).catch(() => null).then((points) => lineCard.replaceWith(scoreLineCard(points, branch)));
 }

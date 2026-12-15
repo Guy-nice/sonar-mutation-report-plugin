@@ -97,5 +97,5 @@ C4Component
 - Gate result: Sonar checks only new-code conditions on a pull request. The overall `mutation_score` condition is shown as "Main" and never fails a PR (`prGateStatus`).
 - `store.ts` is a speed-up only. Every call swallows storage errors.
 - No framework. Plain DOM helpers in `ui/dom.ts` (`h` for HTML, `svg` for the score line).
-- Score over time (project page): `loadScoreHistory` reads `api/measures/search_history` of `mutation_score` for one branch. It is not windowed. `null` means the history cannot be read; `[]` means the branch has no score.
+- Score over time (project page): `loadScoreHistory` reads `api/measures/search_history` of `mutation_score` for one branch. It is not windowed and is sorted oldest first. `null` means the history cannot be read; `[]` means the branch has no score. The page reads it after the first paint, so a long history does not delay the pull request list.
 - Build: `frontend/build.mjs` writes `overview.js`, `project.js` and `portfolio.js` into `src/main/resources/static/`.

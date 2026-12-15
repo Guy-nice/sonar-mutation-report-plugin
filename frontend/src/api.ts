@@ -288,7 +288,9 @@ export class SonarApi implements DataSource {
         '/api/measures/search_history', { component: projectKey, branch, metrics: 'mutation_score' }, (r) => r.measures?.[0]?.history ?? []);
       return points
         .map((p) => ({ date: (p.date ?? '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'), score: Number.parseFloat(p.value ?? '') }))
-        .filter((p) => !Number.isNaN(p.score) && !Number.isNaN(new Date(p.date).getTime()));
+        .filter((p) => !Number.isNaN(p.score) && !Number.isNaN(new Date(p.date).getTime()))
+        // Sonar answers oldest first; the sort keeps the line right if a server does not.
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
     } catch {
       return null;
     }
