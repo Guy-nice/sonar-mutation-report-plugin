@@ -1,7 +1,7 @@
-import { fmtDuration, fmtInt, fmtPct, fmtPts } from '../format';
-import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
-import type { PrResult } from '../types';
-import { h, type Child } from './dom';
+import { fmtDate, fmtDuration, fmtInt, fmtPct, fmtPts } from '../format';
+import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, scoreChanges, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
+import type { PrResult, ScorePoint } from '../types';
+import { h, svg, type Child } from './dom';
 
 /** Title and subtitle, the same on every page. `facts` are extra subtitle parts, e.g. "5 of 6 projects use mutation". */
 export function pageHeader(title: string, prs: PrResult[], ...facts: string[]): HTMLElement[] {
@@ -155,6 +155,51 @@ export function distributionCard(title: string, d: Distribution, emptyText = 'No
     h('div', { class: 'md-split' }, h('i', { class: 'ok', style: `width:${killed}%` }), h('i', { class: 'bad', style: `width:${alive}%` })),
     h('div', { class: 'md-splitcap' }, h('span', {}, `${killed.toFixed(0)}% killed`), h('span', {}, `${alive.toFixed(0)}% alive`)),
     d.other > 0 ? h('p', { class: 'md-note2' }, `${fmtInt(d.other)} more timed out, hit a memory error or have unknown status (not in the bar).`) : null);
+}
+
+/** Labels on the line: every change of the score when there are few, else the first and the last one. */
+const MAX_LINE_LABELS = 8;
+
+/**
+ * The `mutation_score` of a branch over its analyses, as one line: the score a merged pull request left there.
+ * A dot marks each analysis where the score changed. `points` is null when the history cannot be read.
+ * `branch` is undefined for the main branch.
+ */
+export function scoreLineCard(points: ScorePoint[] | null, branch?: string): HTMLElement {
+  const title = `Mutation score over time: ${branch ? `branch ${branch}` : 'main branch'}`;
+  const note = h('p', { class: 'md-note2' },
+    'The score of the branch at each analysis that Sonar keeps (measure mutation_score); the line is not limited to the last 30 days. '
+    + 'The score counts the files in the mutation report of that analysis: the whole repository only when the run mutated all of it. '
+    + 'A pull request changes it only after the merge, when the branch is analyzed again.');
+  if (points === null) return card(title, 'line', h('p', { class: 'md-empty' }, 'The score history of this branch cannot be read.'), note);
+  if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'), note);
+
+  const W = 640, H = 170, LEFT = 40, RIGHT = 44, TOP = 22, BOTTOM = 26;
+  const times = points.map((p) => new Date(p.date).getTime());
+  const span = times[times.length - 1] - times[0];
+  const x = (i: number) => (span <= 0 ? (LEFT + W - RIGHT) / 2 : LEFT + ((times[i] - times[0]) / span) * (W - LEFT - RIGHT));
+  const y = (score: number) => TOP + (1 - Math.max(0, Math.min(100, score)) / 100) * (H - TOP - BOTTOM);
+  const changes = scoreChanges(points);
+  const labelled = changes.length <= MAX_LINE_LABELS ? changes : [changes[0], changes[changes.length - 1]];
+  const last = points[points.length - 1];
+  const since = points[changes[changes.length - 1]];
+  const previous = changes.length > 1 ? points[changes[changes.length - 2]] : null;
+
+  return card(title, 'line',
+    h('p', { class: 'md-line-now', 'data-line': 'now' },
+      h('b', {}, fmtPct(last.score)), ` since ${fmtDate(since.date)}`,
+      previous ? h('span', { class: 'md-muted' }, ` (previous score: ${fmtPct(previous.score)})`) : null),
+    h('div', { class: 'md-line' }, svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': title },
+      ...[0, 50, 100].flatMap((v) => [
+        svg('line', { class: 'grid', x1: LEFT, x2: W - RIGHT, y1: y(v), y2: y(v) }),
+        svg('text', { x: LEFT - 6, y: y(v) + 4, 'text-anchor': 'end' }, `${v}%`)]),
+      svg('polyline', { class: 'score', points: points.map((p, i) => `${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join(' ') }),
+      ...changes.map((i) => svg('circle', { class: 'dot', 'data-point': fmtDate(points[i].date), cx: x(i).toFixed(1), cy: y(points[i].score).toFixed(1), r: 3.5 },
+        svg('title', {}, `${fmtDate(points[i].date)}: ${fmtPct(points[i].score)}`))),
+      ...labelled.map((i) => svg('text', { class: 'val', x: x(i).toFixed(1), y: (y(points[i].score) - 8).toFixed(1), 'text-anchor': 'middle' }, fmtPct(points[i].score))),
+      svg('text', { x: LEFT, y: H - 6 }, fmtDate(points[0].date)),
+      svg('text', { x: W - RIGHT, y: H - 6, 'text-anchor': 'end' }, fmtDate(last.date)))),
+    note);
 }
 
 export function bandPill(score: number | null): HTMLElement {

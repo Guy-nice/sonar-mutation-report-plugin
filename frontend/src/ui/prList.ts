@@ -4,7 +4,7 @@ import { injectStyles } from '../styles';
 import type { DataSource, PrResult, ProjectRef } from '../types';
 import { clear, h } from './dom';
 import {
-  DISTRIBUTION_TITLE, bandPill, card, changeCell, distributionCard, gateResultCell, gateScoreCell, gatedCell, legend, pageHeader, pairedBarChart, summaryTiles,
+  DISTRIBUTION_TITLE, bandPill, card, changeCell, distributionCard, gateResultCell, gateScoreCell, gatedCell, legend, pageHeader, pairedBarChart, scoreLineCard, summaryTiles,
 } from './widgets';
 
 /** Bars in the "score by PR" card: the most recent PRs only. */
@@ -21,13 +21,15 @@ type StatusFilter = 'all' | 'failing' | 'passing' | 'nodata';
 
 export async function renderPrList(
   root: HTMLElement, data: DataSource, project: ProjectRef, onOpen: (pr: PrResult) => void, now: () => Date = () => new Date(),
+  /** The branch the page is opened on: the score line is of this branch. Undefined: the main branch. */
+  branch?: string,
 ): Promise<void> {
   injectStyles();
   const box = h('div', { class: 'md' });
   root.replaceChildren(box);
   box.append(h('h1', {}, `Mutation - ${project.name}`), h('p', { class: 'md-muted' }, 'Loading pull requests...'));
 
-  const [res, portfolios] = await Promise.all([data.loadProject(project), data.listPortfolios()]);
+  const [res, portfolios, history] = await Promise.all([data.loadProject(project), data.listPortfolios(), data.loadScoreHistory(project.key, branch)]);
   const teams = portfolios.filter((p) => p.projectKeys.includes(project.key)).map((p) => p.name);
   clear(box);
   const title = `Mutation - ${project.name}`;
@@ -111,6 +113,7 @@ export async function renderPrList(
   box.prepend(h('a', { class: 'md-back', href: `${sonarBase()}/extension/mutationreport/overview`, 'data-action': 'back' }, '← Mutation overview'));
   box.append(
     componentCard,
+    scoreLineCard(history, branch),
     card('Pull Requests', 'details',
       h('div', { class: 'md-filters' }, 'Status ',
         select('status', [['all', 'All'], ['failing', 'Failing'], ['passing', 'Passing'], ['nodata', 'No data']], (v) => { status = v as StatusFilter; }),

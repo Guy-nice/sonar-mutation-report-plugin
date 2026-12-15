@@ -1,5 +1,5 @@
 import { COLUMNS, sumMeasures, type Sums } from './columns';
-import type { FileRow, PortfolioRef, PrResult, ProjectGate, ProjectResult } from './types';
+import type { FileRow, PortfolioRef, PrResult, ProjectGate, ProjectResult, ScorePoint } from './types';
 
 export const WINDOW_DAYS = 30;
 export const OPEN_WINDOW_DAYS = 7;
@@ -55,6 +55,14 @@ export function round1(n: number): number {
  */
 export function change(r: PrResult): number | null {
   return hasBefore(r) ? round1(round1(r.score as number) - round1(r.scoreBefore as number)) : null;
+}
+
+/**
+ * Indexes of the analyses of a branch where its score changed, from the one-decimal values the page shows.
+ * The first analysis is always one of them.
+ */
+export function scoreChanges(points: ScorePoint[]): number[] {
+  return points.map((_, i) => i).filter((i) => i === 0 || round1(points[i].score) !== round1(points[i - 1].score));
 }
 
 export function wasPassing(r: PrResult): boolean {

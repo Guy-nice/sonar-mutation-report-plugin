@@ -34,6 +34,12 @@ export const CSS = `
 .md-split i{display:block;height:100%}.md-split .ok{background:${GREEN}}.md-split .bad{background:${CORAL}}
 .md-splitcap{display:flex;justify-content:space-between;font-size:11px;color:#4a5568;margin-top:14px}
 .md-note2{font-size:12px;color:#64748b;margin:10px 0 0}
+.md-line-now{margin:0 0 6px;font-size:13px}.md-line-now b{font-size:22px;margin-right:6px}
+.md-line svg{display:block;width:100%;max-width:760px;height:auto}
+.md-line .grid{stroke:#e2e8f0;stroke-width:1}
+.md-line .score{fill:none;stroke:${GREEN};stroke-width:2;stroke-linejoin:round}
+.md-line .dot{fill:${GREEN_DARK}}
+.md-line text{font-size:11px;fill:#64748b}.md-line text.val{fill:#1a202c;font-weight:600}
 .md-table{width:100%;border-collapse:collapse;font-size:13px}
 .md-table th{text-align:left;padding:10px 8px;border-bottom:2px solid #e2e8f0;color:#64748b;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;user-select:none}
 .md-table th.sortable{cursor:pointer}.md-table th.sortable:hover{color:#1a202c}

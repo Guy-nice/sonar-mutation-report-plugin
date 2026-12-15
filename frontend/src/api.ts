@@ -3,7 +3,7 @@ import { sonarBase } from './format';
 import { WINDOW_DAYS } from './model';
 import {
   DEFAULT_THRESHOLD, type DataSource, type PortfolioBreakdown, type PortfolioRef, type FileRow, type MetricInfo, type PrResult, type ProjectGate, type ProjectRef,
-  type ProjectResult, type PullRequestRef, type SurvivorRow,
+  type ProjectResult, type PullRequestRef, type ScorePoint, type SurvivorRow,
 } from './types';
 
 export const MAX_CONCURRENCY = 6;
@@ -279,6 +279,19 @@ export class SonarApi implements DataSource {
   async loadPullRequest(projectKey: string, prKey: string): Promise<PrResult | null> {
     const pr = (await this.pullRequests(projectKey)).find((p) => p.key === prKey);
     return pr ? this.prResult(projectKey, pr) : null;
+  }
+
+  async loadScoreHistory(projectKey: string, branch?: string): Promise<ScorePoint[] | null> {
+    type Point = { date?: string; value?: string };
+    try {
+      const points = await this.all<Point, { measures?: Array<{ history?: Point[] }> }>(
+        '/api/measures/search_history', { component: projectKey, branch, metrics: 'mutation_score' }, (r) => r.measures?.[0]?.history ?? []);
+      return points
+        .map((p) => ({ date: (p.date ?? '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'), score: Number.parseFloat(p.value ?? '') }))
+        .filter((p) => !Number.isNaN(p.score) && !Number.isNaN(new Date(p.date).getTime()));
+    } catch {
+      return null;
+    }
   }
 
   async loadFiles(projectKey: string, prKey: string): Promise<FileRow[]> {

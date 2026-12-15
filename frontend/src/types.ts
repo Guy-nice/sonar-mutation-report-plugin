@@ -74,6 +74,13 @@ export interface ProjectResult {
   error: string | null;
 }
 
+/** The `mutation_score` of a branch at one of its analyses. */
+export interface ScorePoint {
+  /** ISO date of the analysis. */
+  date: string;
+  score: number;
+}
+
 export interface MetricInfo {
   key: string;
   name: string;
@@ -109,6 +116,11 @@ export interface DataSource {
   /** Never rejects: a failure becomes ProjectResult.error. */
   loadProject(project: ProjectRef): Promise<ProjectResult>;
   loadPullRequest(projectKey: string, prKey: string): Promise<PrResult | null>;
+  /**
+   * `mutation_score` of a branch (the main branch when none is named) at each analysis, oldest first.
+   * [] when the branch has no score. Never rejects: null when the history cannot be read (unknown, not "no score").
+   */
+  loadScoreHistory(projectKey: string, branch?: string): Promise<ScorePoint[] | null>;
   loadFiles(projectKey: string, prKey: string): Promise<FileRow[]>;
   loadSurvivors(projectKey: string, prKey: string): Promise<SurvivorRow[]>;
   loadMetrics(): Promise<MetricInfo[]>;

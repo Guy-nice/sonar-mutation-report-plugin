@@ -242,6 +242,46 @@ describe('loadPullRequest', () => {
   });
 });
 
+describe('loadScoreHistory', () => {
+  const history = { paging: { total: 3 }, measures: [{ metric: 'mutation_score', history: [
+    { date: '2026-09-20T08:00:00+0000', value: '77.8' }, { date: '2026-09-25T08:00:00+0000' }, { date: '2026-10-01T08:00:00+0000', value: '88.1' }] }] };
+
+  it('reads mutation_score of the main branch at each analysis, oldest first, without the analyses that have no score', async () => {
+    const { fn, calls } = fakeFetch(() => history);
+    expect(await new SonarApi(fn).loadScoreHistory('a:b')).toEqual([
+      { date: '2026-09-20T08:00:00+00:00', score: 77.8 }, { date: '2026-10-01T08:00:00+00:00', score: 88.1 }]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('/api/measures/search_history?component=a%3Ab&metrics=mutation_score');
+    expect(calls[0]).not.toContain('branch=');
+  });
+
+  it('asks for a named branch', async () => {
+    const { fn, calls } = fakeFetch(() => history);
+    await new SonarApi(fn).loadScoreHistory('p', 'release-1');
+    expect(calls[0]).toContain('branch=release-1');
+  });
+
+  it('gives [] when the branch has no score', async () => {
+    expect(await new SonarApi(fakeFetch(() => ({ paging: { total: 0 }, measures: [] })).fn).loadScoreHistory('p')).toEqual([]);
+    expect(await new SonarApi(fakeFetch(() => ({ paging: { total: 1 }, measures: [{ metric: 'mutation_score', history: [{ date: '2026-09-20T08:00:00+0000' }] }] })).fn)
+      .loadScoreHistory('p')).toEqual([]);
+  });
+
+  it('gives null, not [], when the history cannot be read: unknown is not "no score"', async () => {
+    expect(await new SonarApi(fakeFetch(() => ({ status: 403 })).fn).loadScoreHistory('p')).toBeNull();
+    expect(await new SonarApi(fakeFetch(() => ({ status: 500 })).fn).loadScoreHistory('p')).toBeNull();
+  });
+
+  it('reads a long history in pages of 500', async () => {
+    const page = (n: number, from: number) => ({ paging: { total: 600 }, measures: [{ metric: 'mutation_score', history:
+      Array.from({ length: n }, (_, i) => ({ date: new Date(Date.UTC(2025, 0, 1 + from + i)).toISOString(), value: '80.0' })) }] });
+    const { fn, calls } = fakeFetch((url) => (url.includes('&p=2') ? page(100, 500) : page(500, 0)));
+    expect(await new SonarApi(fn).loadScoreHistory('p')).toHaveLength(600);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain('ps=500');
+  });
+});
+
 describe('loadPortfolioBreakdown', () => {
   it('reads the projects of a portfolio with 15 measure keys per call, merged per project (refKey is the real key)', async () => {
     const keys = Array.from({ length: 20 }, (_, i) => `m${i}`);

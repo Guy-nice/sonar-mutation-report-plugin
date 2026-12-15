@@ -111,14 +111,19 @@ Sonar changes: no other metric, gate, rule or plugin is touched.
     Refresh checks all). Both are kept in the browser's local storage. The table repaints in batches while projects
     stream in. Measured on sonartest (2,084 projects, v0.4.1): about 60 s until every project was loaded.
 - **Mutation** (project menu **More > Mutation**): a link back to the overview, a "Component: before -> after the
-  agent" row (Gated, Gate score and Gate result of the real quality gate; the same numbers as the component's overview row, with its Sonar Portfolios), then the PR list for the
+  agent" row (Gated, Gate score and Gate result of the real quality gate; the same numbers as the component's overview row, with its Sonar Portfolios), a
+  "Mutation score over time" line (the `mutation_score` of the main branch at each analysis Sonar keeps, from
+  `api/measures/search_history`, read only; a dot where the score changed, with the score now and the previous score;
+  a pull request changes it only after the merge. It is the same measure as "Mutation score (main)" on the overview:
+  the score over the files of the mutation report, not over the whole repository unless the run mutated all of it.
+  A history that cannot be read is shown as such, never as "no score"), then the PR list for the
   last 30 days (last scan, before, after, change, gate result, status band, time taken, survived, no coverage;
   filters by status and date), the tiles, a before -> after bar chart per pull request and a killed / alive
   distribution card. Click
   a PR, or open the page on a PR, for the detail: verdict and score against the threshold (with the score before
   the agent and the run time), counts, a weakest-files chart, a distribution card, and tabs Files (weakest first,
   with the survivors of the selected file and links into Sonar's code view), Survivors, Languages, All metrics.
-  The `main` branch is not summarized; opened on another branch the page shows a note and the PR list.
+  Opened on a branch, the page shows a note, the score line of that branch and the PR list of the project.
 
 ![Dashboard mock](docs/screenshots/dashboard-dev-harness.png)
 
@@ -131,7 +136,8 @@ scores and time); **time taken** = `mutation_run_duration`, the whole agent run;
 PRs (or components) that report both scores; **mutant distribution** = killed vs alive (survived + no coverage)
 mutants summed over the PRs in the window; **failing** = an open PR whose latest `new_mutation_score` is below
 `mutation_threshold`; **pass rate** = passing PRs / PRs with mutation data, with "(was x / y)" when every scored PR
-has a first score. Window: 30 days. A score equal to the threshold passes. A missing value is shown as `-` or "no
+has a first score. Window: 30 days (the pull request data; the "Mutation score over time" line is not windowed, because
+Sonar keeps the analyses of a branch much longer than those of a pull request). A score equal to the threshold passes. A missing value is shown as `-` or "no
 data", never as 0; a PR from an agent that does not report the first score or the time shows `-` there. A PR with
 data but no score has no gate result and is left out of the pass rate.
 Sonar does not reliably say whether a PR is still open, so "open" means "analyzed in the last 7 days".

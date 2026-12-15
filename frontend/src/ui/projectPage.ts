@@ -16,7 +16,7 @@ export async function renderProjectPage(
   const project = { key: ctx.project, name: ctx.project };
 
   async function showList(prefix?: HTMLElement): Promise<void> {
-    await renderPrList(root, data, project, (pr) => void showDetail(pr), now);
+    await renderPrList(root, data, project, (pr) => void showDetail(pr), now, ctx.kind === 'branch' ? ctx.name : undefined);
     if (prefix) root.querySelector('.md')?.prepend(prefix);
   }
 
@@ -34,7 +34,7 @@ export async function renderProjectPage(
     return;
   }
   if (ctx.kind === 'branch') {
-    await showList(h('div', { class: 'md-note' }, `This page shows pull requests only. The "${ctx.name}" branch is not summarized.`));
+    await showList(h('div', { class: 'md-note' }, `This page lists the pull requests of the project. Of the "${ctx.name}" branch it shows the score over time only.`));
     return;
   }
   await showList();

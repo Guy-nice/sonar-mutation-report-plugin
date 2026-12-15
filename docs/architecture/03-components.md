@@ -65,8 +65,8 @@ C4Component
     Component(ctx, "context.ts", "Pure", "Maps Sonar options to project, PR or branch.")
     Component(ui, "ui/*", "DOM builders", "overview, portfolioPage, projectPage, prList, prDetail, widgets. No framework.")
     Component(cols, "columns.ts", "Registry", "Portfolio breakdown columns as ratios of sums (coverage, reach, score). Extensible.")
-    Component(model, "model.ts", "Pure", "Window, live, adoption, groupByPortfolio, bands, averages, gate status (prGateStatus), whole-project values.")
-    Component(api, "api.ts: SonarApi", "DataSource", "Cache 5 min. Max 6 parallel. Pages of 500. Portfolio fallbacks. Reads the quality gate and main-branch measures.")
+    Component(model, "model.ts", "Pure", "Window, live, adoption, groupByPortfolio, bands, averages, gate status (prGateStatus), whole-project values, score changes of a branch (scoreChanges).")
+    Component(api, "api.ts: SonarApi", "DataSource", "Cache 5 min. Max 6 parallel. Pages of 500. Portfolio fallbacks. Reads the quality gate, the main-branch measures and the score history of a branch.")
     Component(store, "store.ts", "localStorage", "Known adopters. Dormant projects for 24 h.")
     Component(types, "types.ts", "Types", "DataSource interface and result shapes.")
   }
@@ -96,5 +96,6 @@ C4Component
 - `model.ts` has no I/O. All score, adoption and gate-status math is here.
 - Gate result: Sonar checks only new-code conditions on a pull request. The overall `mutation_score` condition is shown as "Main" and never fails a PR (`prGateStatus`).
 - `store.ts` is a speed-up only. Every call swallows storage errors.
-- No framework. Plain DOM helpers in `ui/dom.ts`.
+- No framework. Plain DOM helpers in `ui/dom.ts` (`h` for HTML, `svg` for the score line).
+- Score over time (project page): `loadScoreHistory` reads `api/measures/search_history` of `mutation_score` for one branch. It is not windowed. `null` means the history cannot be read; `[]` means the branch has no score.
 - Build: `frontend/build.mjs` writes `overview.js`, `project.js` and `portfolio.js` into `src/main/resources/static/`.

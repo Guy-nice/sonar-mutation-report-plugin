@@ -83,6 +83,10 @@ const whole: Record<string, Pick<import('../src/types').ProjectResult, 'gate' | 
 };
 for (const p of data.projects) Object.assign(p, whole[p.project.key] ?? { gate: null, main: null });
 
+// Main-branch score over time for the project page: it moves when a pull request is merged; the last value is queue-manager's main score (380 / 500).
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+data.history[''] = [[40, 64.2], [33, 64.2], [16, 68.5], [11, 71.9], [6, 71.9], [2, 76]].map(([days, score]) => ({ date: daysAgo(days), score }));
+
 renderOverview(document.getElementById('overview')!, data, now);
 void renderProjectPage(document.getElementById('project')!, data, { kind: 'project', project: 'queue-manager' }, now);
 void renderProjectPage(document.getElementById('detail')!, data, { kind: 'pr', project: 'queue-manager', pr: '212' }, now);
