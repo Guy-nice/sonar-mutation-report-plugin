@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderPrList } from '../src/ui/prList';
+import { hideCollidingLabels } from '../src/ui/widgets';
 import { FakeData, NOW, gate, makePr, noData, project } from './fixtures';
 
 let root: HTMLElement;
@@ -134,6 +135,24 @@ describe('PR list', () => {
       expect(line().querySelector('.md-note2')?.textContent).toContain('the whole repository only when the run mutated all of it');
       expect(line().querySelector('.md-note2')?.textContent).toContain('not limited to the last 30 days');
       expect(line().querySelector('.md-note2')?.textContent).toContain('Dates are UTC');
+    });
+
+    it('hides a score label that would print on top of another one, and keeps the score now', async () => {
+      const d = data();
+      d.history[''] = [{ date: '2026-09-10T08:00:00Z', score: 64.2 }, { date: '2026-09-11T08:00:00Z', score: 70.5 },
+        { date: '2026-09-12T08:00:00Z', score: 66.1 }, { date: '2026-10-20T08:00:00Z', score: 76 }];
+      await render(d);
+      // jsdom has no layout: give each label the box it would have at 36 px wide, as on a 400 px chart.
+      const labels = [...line().querySelectorAll<SVGElement>('text.val')];
+      const left = [59, 70, 80, 461];
+      labels.forEach((l, i) => { l.getBoundingClientRect = () => ({ left: left[i], width: 36, right: left[i] + 36 } as DOMRect); });
+      hideCollidingLabels(line());
+      expect(labels.map((l) => l.style.display)).toEqual(['', 'none', 'none', '']);
+      // A wider chart: the same labels are far enough apart and all come back.
+      const wide = [59, 200, 340, 900];
+      labels.forEach((l, i) => { l.getBoundingClientRect = () => ({ left: wide[i], width: 36, right: wide[i] + 36 } as DOMRect); });
+      hideCollidingLabels(line());
+      expect(labels.map((l) => l.style.display)).toEqual(['', '', '', '']);
     });
 
     it('labels only the first and the last change when the score changed many times', async () => {

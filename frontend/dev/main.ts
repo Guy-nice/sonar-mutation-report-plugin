@@ -86,8 +86,9 @@ for (const p of data.projects) Object.assign(p, whole[p.project.key] ?? { gate: 
 // Main-branch score over time for the project page: it moves when a pull request is merged; the last value is queue-manager's main score (380 / 500).
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 data.history[''] = [[40, 64.2], [33, 64.2], [16, 68.5], [11, 71.9], [6, 71.9], [2, 76]].map(([days, score]) => ({ date: daysAgo(days), score }));
-// The other states of the score card: ?history=none (no score yet), ?history=error (cannot be read), ?history=slow (loading for 5 s).
+// The other states of the score card: ?history=close (analyses a day apart, labels close together), ?history=none (no score yet), ?history=error (cannot be read), ?history=slow (loading for 5 s).
 const historyState = new URLSearchParams(location.search).get('history');
+if (historyState === 'close') data.history[''] = [[40, 64.2], [39, 70.5], [38, 66.1], [0, 76]].map(([days, score]) => ({ date: daysAgo(days), score }));
 if (historyState === 'none') data.history[''] = [];
 if (historyState === 'error') data.history[''] = null;
 if (historyState === 'slow') {
