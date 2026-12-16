@@ -1,5 +1,5 @@
 import { fmtDate, fmtDuration, fmtInt, fmtPct, fmtPts } from '../format';
-import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, scoreAxis, scoreChanges, timeTicks, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
+import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, scoreAxis, scoreChanges, spreadLabels, timeTicks, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
 import type { PrResult, ScorePoint } from '../types';
 import { h, svg, type Child } from './dom';
 
@@ -160,6 +160,23 @@ export function distributionCard(title: string, d: Distribution, emptyText = 'No
 /** Labels on the line: every change of the score when there are few, else the first and the last one. */
 const MAX_LINE_LABELS = 8;
 
+/** Space kept between two score labels, in pixels. */
+const LABEL_GAP = 4;
+
+/**
+ * Hides the score labels that would print on top of another one. The chart is as wide as its card, so how close two
+ * labels are is only known after layout: this reads the real positions (`spreadLabels` decides which label stays; the
+ * last label, the score now, always stays). Does nothing before layout, when every box is empty.
+ */
+export function hideCollidingLabels(root: Element): void {
+  const labels = [...root.querySelectorAll<SVGElement>('text.val')];
+  for (const l of labels) l.style.display = '';
+  const boxes = labels.map((l) => l.getBoundingClientRect());
+  if (boxes.every((b) => b.width === 0)) return;
+  const keep = new Set(spreadLabels(boxes.map((b) => b.left + b.width / 2), labels.map((_, i) => i), Math.max(...boxes.map((b) => b.width)) + LABEL_GAP));
+  labels.forEach((l, i) => { if (!keep.has(i)) l.style.display = 'none'; });
+}
+
 /**
  * The `mutation_score` of a branch over its analyses, as one line: the score a merged pull request left there.
  * A dot marks each analysis where the score changed. `points` is null when the history cannot be read and
@@ -170,10 +187,12 @@ export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: 
   const note = h('p', { class: 'md-note2' },
     'The score of the branch at each analysis that Sonar keeps (measure mutation_score); the line is not limited to the last 30 days. '
     + 'The score counts the files in the mutation report of that analysis: the whole repository only when the run mutated all of it. '
-    + 'A pull request changes it only after the merge, when the branch is analyzed again.');
+    + 'A pull request changes it only after the merge, when the branch is analyzed again. '
+    + 'The vertical axis fits the scores shown, so read its labels. Dates are UTC, as on the other pages of this dashboard.');
   if (points === 'loading') return card(title, 'line', h('p', { class: 'md-empty', 'data-line': 'loading' }, 'Loading the score history...'), note);
   if (points === null) return card(title, 'line', h('p', { class: 'md-empty' }, 'The score history of this branch cannot be read.'), note);
-  if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'), note);
+  if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'),
+    h('p', { class: 'md-muted', 'data-line': 'why-empty' }, 'The score comes from a mutation run that is published with its report on this branch. Pull request runs do not give the branch a score; a CI scan of the branch that passes the report, or a full run, does.'), note);
 
   const H = 170, TOP = 22, BOTTOM = 26;
   const times = points.map((p) => new Date(p.date).getTime());
@@ -193,7 +212,7 @@ export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: 
   const since = points[changes[changes.length - 1]];
   const previous = changes.length > 1 ? points[changes[changes.length - 2]] : null;
 
-  return card(title, 'line',
+  const el = card(title, 'line',
     h('p', { class: 'md-line-now', 'data-line': 'now' },
       h('b', {}, fmtPct(last.score)), ` since ${fmtDate(since.date)}`,
       previous ? h('span', { class: 'md-muted' }, ` (previous score: ${fmtPct(previous.score)})`) : null),
@@ -210,6 +229,10 @@ export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: 
       ...dates.map((t, i) => svg('text', { class: i === 0 || i === dates.length - 1 ? 'date' : 'date mid', x: pct(t.x), y: H - 6,
         'text-anchor': dates.length === 1 ? (end > first ? 'start' : 'middle') : i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle' }, t.label)))),
     note);
+  // The width of the card changes with the window: look again at every size.
+  const box = el.querySelector('.md-line');
+  if (box && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => hideCollidingLabels(box)).observe(box);
+  return el;
 }
 
 export function bandPill(score: number | null): HTMLElement {

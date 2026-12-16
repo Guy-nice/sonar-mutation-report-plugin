@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BANDS, adoption, bandLabel, bandOf, change, distribution, gateScoreText, gateStatus, prGateStatus, groupByPortfolio, hasBefore, isLive, lastUpdated,
-  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, scoreAxis, scoreChanges, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, timeTicks, wasPassing,
+  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, scoreAxis, scoreChanges, sortFilesWeakestFirst, spreadLabels, sortProjects, summarizeOverview, summarizeProject, timeTicks, wasPassing,
 } from '../src/model';
 import type { FileRow, PortfolioRef } from '../src/types';
 import { NOW, gate, improved, mainMeasures, makePr, noData, project } from './fixtures';
@@ -128,6 +128,35 @@ describe('scoreAxis: the range of the score axis of a line', () => {
     expect(scoreAxis(at(0, 100)).ticks).toEqual([0, 50, 100]);
     expect(scoreAxis(at(12, 95))).toEqual({ min: 10, max: 100, ticks: [10, 55, 100] });
     expect(scoreAxis([])).toEqual({ min: 0, max: 100, ticks: [0, 50, 100] });
+  });
+});
+
+describe('spreadLabels: labels that do not print on top of each other', () => {
+  it('keeps every label when they are far enough apart', () => {
+    expect(spreadLabels([0, 100, 200], [0, 1, 2], 40)).toEqual([0, 1, 2]);
+  });
+
+  it('drops a label that is closer than the gap to the one before it', () => {
+    expect(spreadLabels([0, 100, 120, 300], [0, 1, 2, 3], 40)).toEqual([0, 1, 3]);
+  });
+
+  it('keeps the last label (the score now) and drops the earlier one that is too close to it', () => {
+    expect(spreadLabels([0, 200, 220], [0, 1, 2], 40)).toEqual([0, 2]);
+    expect(spreadLabels([0, 200, 215, 220], [0, 1, 2, 3], 40)).toEqual([0, 3]);
+  });
+
+  it('keeps only the last label when every label is within the gap of it', () => {
+    expect(spreadLabels([100, 110], [0, 1], 40)).toEqual([1]);
+    expect(spreadLabels([5, 5], [0, 1], 40)).toEqual([1]);
+  });
+
+  it('a gap of exactly the minimum is kept', () => {
+    expect(spreadLabels([0, 40], [0, 1], 40)).toEqual([0, 1]);
+  });
+
+  it('a single or no label stays as it is', () => {
+    expect(spreadLabels([10], [0], 40)).toEqual([0]);
+    expect(spreadLabels([], [], 40)).toEqual([]);
   });
 });
 

@@ -65,6 +65,23 @@ export function scoreChanges(points: ScorePoint[]): number[] {
   return points.map((_, i) => i).filter((i) => i === 0 || round1(points[i].score) !== round1(points[i - 1].score));
 }
 
+/**
+ * Which of the labelled analyses keep their label so that no two labels print on top of each other: a label is dropped
+ * when its x is less than `minGap` from the one kept before it. The last one always keeps its label (it is the score
+ * now): an earlier label that is too close to it is dropped instead. `xs` holds the x of every analysis.
+ */
+export function spreadLabels(xs: number[], labelled: number[], minGap: number): number[] {
+  if (labelled.length === 0) return [];
+  const kept: number[] = [];
+  for (const i of labelled) if (kept.length === 0 || xs[i] - xs[kept[kept.length - 1]] >= minGap) kept.push(i);
+  const last = labelled[labelled.length - 1];
+  if (kept[kept.length - 1] !== last) {
+    while (kept.length > 0 && xs[last] - xs[kept[kept.length - 1]] < minGap) kept.pop();
+    kept.push(last);
+  }
+  return kept;
+}
+
 /** Smallest span of the score axis of a line, in points: with less, a change of one point would fill the chart. */
 export const MIN_AXIS_SPAN = 20;
 

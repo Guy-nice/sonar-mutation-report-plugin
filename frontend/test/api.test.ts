@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_TTL_MS, MAIN_METRICS, MAX_CONCURRENCY, PAGE_SIZE, SonarApi, parseOperator, toMeasureMap } from '../src/api';
+import { CACHE_TTL_MS, MAIN_METRICS, MAX_CONCURRENCY, MAX_PAGES, PAGE_SIZE, SonarApi, parseOperator, toMeasureMap } from '../src/api';
 
 type Handler = (url: string) => unknown | Promise<unknown> | { status: number };
 
@@ -285,6 +285,22 @@ describe('loadScoreHistory', () => {
     expect(await new SonarApi(fn).loadScoreHistory('p')).toHaveLength(600);
     expect(calls).toHaveLength(2);
     expect(calls[0]).toContain('ps=500');
+  });
+});
+
+describe('a list that never ends', () => {
+  it('stops after MAX_PAGES pages and fails, so the read gives null and the page does not hang', async () => {
+    const endless = { paging: { total: 99_999_999 }, measures: [{ metric: 'mutation_score', history: [{ date: '2026-09-20T08:00:00+0000', value: '77.8' }] }] };
+    const { fn, calls } = fakeFetch(() => endless);
+    expect(await new SonarApi(fn).loadScoreHistory('p')).toBeNull();
+    expect(calls).toHaveLength(MAX_PAGES);
+  });
+
+  it('a list that ends with an empty page is read in full', async () => {
+    const one = { paging: { total: 5 }, components: [{ key: 'p', name: 'P' }] };
+    const { fn, calls } = fakeFetch((url) => (url.includes('&p=1') ? one : { paging: { total: 5 }, components: [] }));
+    expect(await new SonarApi(fn).listProjects()).toEqual([{ key: 'p', name: 'P' }]);
+    expect(calls).toHaveLength(2);
   });
 });
 
