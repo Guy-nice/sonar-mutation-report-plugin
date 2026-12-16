@@ -116,7 +116,11 @@ Sonar changes: no other metric, gate, rule or plugin is touched.
   `api/measures/search_history`, read only; a dot where the score changed, with the score now and the previous score;
   a pull request changes it only after the merge. It is the same measure as "Mutation score (main)" on the overview:
   the score over the files of the mutation report, not over the whole repository unless the run mutated all of it.
-  A history that cannot be read is shown as such, never as "no score"), then the PR list for the
+  A history that cannot be read is shown as such, never as "no score". The score axis is around the scores and at
+  least 20 points wide, not 0 to 100: read its labels. The line needs analyses of the main branch that carry a
+  mutation report. A component whose main-branch analysis does not pass `sonar.mutation.reportPath` shows "no
+  analysis with a mutation score yet"; this is the case for repositories on the DevOps pipeline `github-pipeline`,
+  which analyses the default branch only on release runs and drops that property), then the PR list for the
   last 30 days (last scan, before, after, change, gate result, status band, time taken, survived, no coverage;
   filters by status and date), the tiles, a before -> after bar chart per pull request and a killed / alive
   distribution card. Click

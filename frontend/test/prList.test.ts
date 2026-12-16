@@ -142,6 +142,40 @@ describe('PR list', () => {
       expect([...line().querySelectorAll('text.val')].map((t) => t.textContent)).toEqual(['50.0%', '61.0%']);
     });
 
+    it('the score axis is around the scores, not 0 to 100', async () => {
+      const d = data();
+      d.history[''] = HISTORY;
+      await render(d);
+      expect([...line().querySelectorAll('text.axis')].map((t) => t.textContent)).toEqual(['70%', '80%', '90%']);
+    });
+
+    it('writes the first date, the last date and dates between them under the line', async () => {
+      const d = data();
+      d.history[''] = HISTORY;
+      await render(d);
+      expect([...line().querySelectorAll('text.date')].map((t) => t.textContent))
+        .toEqual(['2026-09-20', '2026-09-23', '2026-09-27', '2026-09-30', '2026-10-04']);
+    });
+
+    it('writes each date one time when the history is short', async () => {
+      const d = data();
+      d.history[''] = [{ date: '2026-10-02T08:00:00Z', score: 61 }, { date: '2026-10-02T15:00:00Z', score: 64 }, { date: '2026-10-03T09:00:00Z', score: 66 }];
+      await render(d);
+      expect([...line().querySelectorAll('text.date')].map((t) => t.textContent)).toEqual(['2026-10-02', '2026-10-03']);
+      d.history[''] = [{ date: '2026-10-02T08:00:00Z', score: 61 }];
+      await render(d);
+      expect([...line().querySelectorAll('text.date')].map((t) => t.textContent)).toEqual(['2026-10-02']);
+    });
+
+    it('fills the width of the card: a position is a share of the width, and the text is not scaled', async () => {
+      const d = data();
+      d.history[''] = HISTORY;
+      await render(d);
+      expect(line().querySelector('svg')?.hasAttribute('viewBox')).toBe(false);
+      expect([...line().querySelectorAll('circle[data-point]')].map((c) => c.getAttribute('cx'))).toEqual(['0.00%', '78.57%']);
+      expect(line().querySelector('polyline')?.getAttribute('points')?.split(' ')[3]).toMatch(/^100\.00,/);
+    });
+
     it('the pull request list is painted before the history arrives: the card says loading, then gets the line', async () => {
       const d = data();
       let arrive: (points: typeof HISTORY) => void = () => {};

@@ -1,5 +1,5 @@
 import { fmtDate, fmtDuration, fmtInt, fmtPct, fmtPts } from '../format';
-import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, scoreChanges, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
+import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, scoreAxis, scoreChanges, timeTicks, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
 import type { PrResult, ScorePoint } from '../types';
 import { h, svg, type Child } from './dom';
 
@@ -171,15 +171,22 @@ export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: 
     'The score of the branch at each analysis that Sonar keeps (measure mutation_score); the line is not limited to the last 30 days. '
     + 'The score counts the files in the mutation report of that analysis: the whole repository only when the run mutated all of it. '
     + 'A pull request changes it only after the merge, when the branch is analyzed again.');
-  if (points === 'loading') return card(title, 'line', h('p', { class: 'md-muted', 'data-line': 'loading' }, 'Loading the score history...'), note);
+  if (points === 'loading') return card(title, 'line', h('p', { class: 'md-empty', 'data-line': 'loading' }, 'Loading the score history...'), note);
   if (points === null) return card(title, 'line', h('p', { class: 'md-empty' }, 'The score history of this branch cannot be read.'), note);
   if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'), note);
 
-  const W = 640, H = 170, LEFT = 40, RIGHT = 44, TOP = 22, BOTTOM = 26;
+  const H = 170, TOP = 22, BOTTOM = 26;
   const times = points.map((p) => new Date(p.date).getTime());
-  const span = times[times.length - 1] - times[0];
-  const x = (i: number) => (span <= 0 ? (LEFT + W - RIGHT) / 2 : LEFT + ((times[i] - times[0]) / span) * (W - LEFT - RIGHT));
-  const y = (score: number) => TOP + (1 - Math.max(0, Math.min(100, score)) / 100) * (H - TOP - BOTTOM);
+  const first = times[0], end = times[times.length - 1];
+  // x is a share of the chart width and y is in pixels: the chart fills its card at any width and the text keeps its size.
+  const xAt = (time: number) => (end > first ? ((time - first) / (end - first)) * 100 : 50);
+  const pct = (share: number) => `${share.toFixed(2)}%`;
+  const axis = scoreAxis(points);
+  const y = (score: number) => TOP + (1 - (Math.max(axis.min, Math.min(axis.max, score)) - axis.min) / (axis.max - axis.min)) * (H - TOP - BOTTOM);
+  const ticks = timeTicks(first, end).map((time) => ({ x: xAt(time), label: fmtDate(new Date(time).toISOString()) }));
+  // A short history gives the same date more than once: each date is written one time.
+  const dates = ticks.filter((t, i) => i === 0
+    || (i === ticks.length - 1 ? t.label !== ticks[0].label : t.label !== ticks[i - 1].label && t.label !== ticks[ticks.length - 1].label));
   const changes = scoreChanges(points);
   const labelled = changes.length <= MAX_LINE_LABELS ? changes : [changes[0], changes[changes.length - 1]];
   const last = points[points.length - 1];
@@ -190,16 +197,18 @@ export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: 
     h('p', { class: 'md-line-now', 'data-line': 'now' },
       h('b', {}, fmtPct(last.score)), ` since ${fmtDate(since.date)}`,
       previous ? h('span', { class: 'md-muted' }, ` (previous score: ${fmtPct(previous.score)})`) : null),
-    h('div', { class: 'md-line' }, svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': title },
-      ...[0, 50, 100].flatMap((v) => [
-        svg('line', { class: 'grid', x1: LEFT, x2: W - RIGHT, y1: y(v), y2: y(v) }),
-        svg('text', { x: LEFT - 6, y: y(v) + 4, 'text-anchor': 'end' }, `${v}%`)]),
-      svg('polyline', { class: 'score', points: points.map((p, i) => `${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join(' ') }),
-      ...changes.map((i) => svg('circle', { class: 'dot', 'data-point': fmtDate(points[i].date), cx: x(i).toFixed(1), cy: y(points[i].score).toFixed(1), r: 3.5 },
+    h('div', { class: 'md-line' }, svg('svg', { height: H, role: 'img', 'aria-label': title },
+      ...axis.ticks.flatMap((v) => [
+        svg('line', { class: 'grid', x1: 0, x2: '100%', y1: y(v), y2: y(v) }),
+        svg('text', { class: 'axis', x: -6, y: y(v) + 4, 'text-anchor': 'end' }, `${v}%`)]),
+      // The line is in its own box that stretches with the width; its stroke does not scale (see the styles).
+      svg('svg', { viewBox: `0 0 100 ${H}`, preserveAspectRatio: 'none', width: '100%', height: H },
+        svg('polyline', { class: 'score', points: points.map((p, i) => `${xAt(times[i]).toFixed(2)},${y(p.score).toFixed(1)}`).join(' ') })),
+      ...changes.map((i) => svg('circle', { class: 'dot', 'data-point': fmtDate(points[i].date), cx: pct(xAt(times[i])), cy: y(points[i].score).toFixed(1), r: 3.5 },
         svg('title', {}, `${fmtDate(points[i].date)}: ${fmtPct(points[i].score)}`))),
-      ...labelled.map((i) => svg('text', { class: 'val', x: x(i).toFixed(1), y: (y(points[i].score) - 8).toFixed(1), 'text-anchor': 'middle' }, fmtPct(points[i].score))),
-      svg('text', { x: LEFT, y: H - 6 }, fmtDate(points[0].date)),
-      svg('text', { x: W - RIGHT, y: H - 6, 'text-anchor': 'end' }, fmtDate(last.date)))),
+      ...labelled.map((i) => svg('text', { class: 'val', x: pct(xAt(times[i])), y: (y(points[i].score) - 8).toFixed(1), 'text-anchor': 'middle' }, fmtPct(points[i].score))),
+      ...dates.map((t, i) => svg('text', { class: i === 0 || i === dates.length - 1 ? 'date' : 'date mid', x: pct(t.x), y: H - 6,
+        'text-anchor': dates.length === 1 ? (end > first ? 'start' : 'middle') : i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle' }, t.label)))),
     note);
 }
 
