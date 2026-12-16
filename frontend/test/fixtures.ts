@@ -1,4 +1,4 @@
-import type { DataSource, PortfolioBreakdown, PortfolioRef, FileRow, MetricInfo, PrResult, ProjectGate, ProjectRef, ProjectResult, SurvivorRow } from '../src/types';
+import type { DataSource, PortfolioBreakdown, PortfolioRef, FileRow, MetricInfo, PrResult, ProjectGate, ProjectRef, ProjectResult, ScorePoint, SurvivorRow } from '../src/types';
 
 export const NOW = new Date('2026-10-05T12:00:00Z');
 
@@ -60,6 +60,13 @@ export class FakeData implements DataSource {
   async loadPullRequest(projectKey: string, prKey: string): Promise<PrResult | null> {
     const p = this.projects.find((x) => x.project.key === projectKey);
     return p?.prs.find((r) => r.pr.key === prKey) ?? null;
+  }
+  /** Score history per branch; the key is the branch name, '' for the main branch. null: the history cannot be read. */
+  history: Record<string, ScorePoint[] | null> = {};
+  async loadScoreHistory(projectKey: string, branch?: string): Promise<ScorePoint[] | null> {
+    this.calls.push(`loadScoreHistory:${projectKey}:${branch ?? ''}`);
+    const key = branch ?? '';
+    return key in this.history ? this.history[key] : [];
   }
   async loadFiles(projectKey: string, prKey: string): Promise<FileRow[]> {
     return this.files[`${projectKey}#${prKey}`] ?? [];

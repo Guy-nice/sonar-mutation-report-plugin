@@ -1,5 +1,5 @@
 import { COLUMNS, sumMeasures, type Sums } from './columns';
-import type { FileRow, PortfolioRef, PrResult, ProjectGate, ProjectResult } from './types';
+import type { FileRow, PortfolioRef, PrResult, ProjectGate, ProjectResult, ScorePoint } from './types';
 
 export const WINDOW_DAYS = 30;
 export const OPEN_WINDOW_DAYS = 7;
@@ -55,6 +55,65 @@ export function round1(n: number): number {
  */
 export function change(r: PrResult): number | null {
   return hasBefore(r) ? round1(round1(r.score as number) - round1(r.scoreBefore as number)) : null;
+}
+
+/**
+ * Indexes of the analyses of a branch where its score changed, from the one-decimal values the page shows.
+ * The first analysis is always one of them.
+ */
+export function scoreChanges(points: ScorePoint[]): number[] {
+  return points.map((_, i) => i).filter((i) => i === 0 || round1(points[i].score) !== round1(points[i - 1].score));
+}
+
+/**
+ * Which of the labelled analyses keep their label so that no two labels print on top of each other: a label is dropped
+ * when its x is less than `minGap` from the one kept before it. The last one always keeps its label (it is the score
+ * now): an earlier label that is too close to it is dropped instead. `xs` holds the x of every analysis.
+ */
+export function spreadLabels(xs: number[], labelled: number[], minGap: number): number[] {
+  if (labelled.length === 0) return [];
+  const kept: number[] = [];
+  for (const i of labelled) if (kept.length === 0 || xs[i] - xs[kept[kept.length - 1]] >= minGap) kept.push(i);
+  const last = labelled[labelled.length - 1];
+  if (kept[kept.length - 1] !== last) {
+    while (kept.length > 0 && xs[last] - xs[kept[kept.length - 1]] < minGap) kept.pop();
+    kept.push(last);
+  }
+  return kept;
+}
+
+/** Smallest span of the score axis of a line, in points: with less, a change of one point would fill the chart. */
+export const MIN_AXIS_SPAN = 20;
+
+/**
+ * The score axis of a line: `min` and `max` on multiples of 10 around the scores, at least MIN_AXIS_SPAN points
+ * apart and inside 0 to 100, and the `ticks` to label. The axis does not start at 0, so the labels carry the scale.
+ */
+export function scoreAxis(points: ScorePoint[]): { min: number; max: number; ticks: number[] } {
+  const scores = points.map((p) => Math.max(0, Math.min(100, p.score)));
+  let min = scores.length === 0 ? 0 : Math.floor(Math.min(...scores) / 10) * 10;
+  let max = scores.length === 0 ? 100 : Math.ceil(Math.max(...scores) / 10) * 10;
+  while (max - min < MIN_AXIS_SPAN) {
+    if (max < 100) max += 10;
+    if (max - min < MIN_AXIS_SPAN && min > 0) min -= 10;
+  }
+  // A line for each 10 points on a short axis; on a long one the two ends and the middle.
+  const step = max - min <= 40 ? 10 : (max - min) / 2;
+  const ticks: number[] = [];
+  for (let v = min; v <= max; v += step) ticks.push(v);
+  return { min, max, ticks };
+}
+
+/** Most date labels under a line. */
+export const MAX_DATE_TICKS = 5;
+
+/**
+ * Times for the date labels of a line: the first time, the last time and evenly spaced times between them.
+ * One time when the analyses do not span any time.
+ */
+export function timeTicks(first: number, last: number, count = MAX_DATE_TICKS): number[] {
+  if (!(last > first) || count < 2) return [first];
+  return Array.from({ length: count }, (_, i) => first + ((last - first) * i) / (count - 1));
 }
 
 export function wasPassing(r: PrResult): boolean {

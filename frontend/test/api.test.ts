@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_TTL_MS, MAIN_METRICS, MAX_CONCURRENCY, PAGE_SIZE, SonarApi, parseOperator, toMeasureMap } from '../src/api';
+import { CACHE_TTL_MS, MAIN_METRICS, MAX_CONCURRENCY, MAX_PAGES, PAGE_SIZE, SonarApi, parseOperator, toMeasureMap } from '../src/api';
 
 type Handler = (url: string) => unknown | Promise<unknown> | { status: number };
 
@@ -239,6 +239,68 @@ describe('loadPullRequest', () => {
     const api = new SonarApi(fn);
     expect((await api.loadPullRequest('p', '2'))?.score).toBe(90);
     expect(await api.loadPullRequest('p', '99')).toBeNull();
+  });
+});
+
+describe('loadScoreHistory', () => {
+  const history = { paging: { total: 3 }, measures: [{ metric: 'mutation_score', history: [
+    { date: '2026-09-20T08:00:00+0000', value: '77.8' }, { date: '2026-09-25T08:00:00+0000' }, { date: '2026-10-01T08:00:00+0000', value: '88.1' }] }] };
+
+  it('reads mutation_score of the main branch at each analysis, oldest first, without the analyses that have no score', async () => {
+    const { fn, calls } = fakeFetch(() => history);
+    expect(await new SonarApi(fn).loadScoreHistory('a:b')).toEqual([
+      { date: '2026-09-20T08:00:00+00:00', score: 77.8 }, { date: '2026-10-01T08:00:00+00:00', score: 88.1 }]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('/api/measures/search_history?component=a%3Ab&metrics=mutation_score');
+    expect(calls[0]).not.toContain('branch=');
+  });
+
+  it('gives the analyses oldest first, whatever the order of the answer', async () => {
+    const mixed = { paging: { total: 3 }, measures: [{ metric: 'mutation_score', history: [
+      { date: '2026-10-01T08:00:00+0000', value: '88.1' }, { date: '2026-09-20T08:00:00+0000', value: '77.8' }, { date: '2026-10-04T09:30:00+0200', value: '93.6' }] }] };
+    expect((await new SonarApi(fakeFetch(() => mixed).fn).loadScoreHistory('p'))?.map((p) => p.score)).toEqual([77.8, 88.1, 93.6]);
+  });
+
+  it('asks for a named branch', async () => {
+    const { fn, calls } = fakeFetch(() => history);
+    await new SonarApi(fn).loadScoreHistory('p', 'release-1');
+    expect(calls[0]).toContain('branch=release-1');
+  });
+
+  it('gives [] when the branch has no score', async () => {
+    expect(await new SonarApi(fakeFetch(() => ({ paging: { total: 0 }, measures: [] })).fn).loadScoreHistory('p')).toEqual([]);
+    expect(await new SonarApi(fakeFetch(() => ({ paging: { total: 1 }, measures: [{ metric: 'mutation_score', history: [{ date: '2026-09-20T08:00:00+0000' }] }] })).fn)
+      .loadScoreHistory('p')).toEqual([]);
+  });
+
+  it('gives null, not [], when the history cannot be read: unknown is not "no score"', async () => {
+    expect(await new SonarApi(fakeFetch(() => ({ status: 403 })).fn).loadScoreHistory('p')).toBeNull();
+    expect(await new SonarApi(fakeFetch(() => ({ status: 500 })).fn).loadScoreHistory('p')).toBeNull();
+  });
+
+  it('reads a long history in pages of 500', async () => {
+    const page = (n: number, from: number) => ({ paging: { total: 600 }, measures: [{ metric: 'mutation_score', history:
+      Array.from({ length: n }, (_, i) => ({ date: new Date(Date.UTC(2025, 0, 1 + from + i)).toISOString(), value: '80.0' })) }] });
+    const { fn, calls } = fakeFetch((url) => (url.includes('&p=2') ? page(100, 500) : page(500, 0)));
+    expect(await new SonarApi(fn).loadScoreHistory('p')).toHaveLength(600);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain('ps=500');
+  });
+});
+
+describe('a list that never ends', () => {
+  it('stops after MAX_PAGES pages and fails, so the read gives null and the page does not hang', async () => {
+    const endless = { paging: { total: 99_999_999 }, measures: [{ metric: 'mutation_score', history: [{ date: '2026-09-20T08:00:00+0000', value: '77.8' }] }] };
+    const { fn, calls } = fakeFetch(() => endless);
+    expect(await new SonarApi(fn).loadScoreHistory('p')).toBeNull();
+    expect(calls).toHaveLength(MAX_PAGES);
+  });
+
+  it('a list that ends with an empty page is read in full', async () => {
+    const one = { paging: { total: 5 }, components: [{ key: 'p', name: 'P' }] };
+    const { fn, calls } = fakeFetch((url) => (url.includes('&p=1') ? one : { paging: { total: 5 }, components: [] }));
+    expect(await new SonarApi(fn).listProjects()).toEqual([{ key: 'p', name: 'P' }]);
+    expect(calls).toHaveLength(2);
   });
 });
 

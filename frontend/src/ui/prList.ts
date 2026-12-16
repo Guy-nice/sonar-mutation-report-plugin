@@ -4,7 +4,7 @@ import { injectStyles } from '../styles';
 import type { DataSource, PrResult, ProjectRef } from '../types';
 import { clear, h } from './dom';
 import {
-  DISTRIBUTION_TITLE, bandPill, card, changeCell, distributionCard, gateResultCell, gateScoreCell, gatedCell, legend, pageHeader, pairedBarChart, summaryTiles,
+  DISTRIBUTION_TITLE, bandPill, card, changeCell, distributionCard, gateResultCell, gateScoreCell, gatedCell, legend, pageHeader, pairedBarChart, scoreLineCard, summaryTiles,
 } from './widgets';
 
 /** Bars in the "score by PR" card: the most recent PRs only. */
@@ -21,6 +21,8 @@ type StatusFilter = 'all' | 'failing' | 'passing' | 'nodata';
 
 export async function renderPrList(
   root: HTMLElement, data: DataSource, project: ProjectRef, onOpen: (pr: PrResult) => void, now: () => Date = () => new Date(),
+  /** The branch the page is opened on: the score line is of this branch. Undefined: the main branch. */
+  branch?: string,
 ): Promise<void> {
   injectStyles();
   const box = h('div', { class: 'md' });
@@ -109,8 +111,10 @@ export async function renderPrList(
     h('p', { class: 'md-note2' }, 'Its most recent pull request with mutation data: the same numbers as its row on the Mutation overview.'));
 
   box.prepend(h('a', { class: 'md-back', href: `${sonarBase()}/extension/mutationreport/overview`, 'data-action': 'back' }, '← Mutation overview'));
+  const lineCard = scoreLineCard('loading', branch);
   box.append(
     componentCard,
+    lineCard,
     card('Pull Requests', 'details',
       h('div', { class: 'md-filters' }, 'Status ',
         select('status', [['all', 'All'], ['failing', 'Failing'], ['passing', 'Passing'], ['nodata', 'No data']], (v) => { status = v as StatusFilter; }),
@@ -125,4 +129,6 @@ export async function renderPrList(
         pairedBarChart(recent.map((r) => ({ key: r.pr.key, label: `#${r.pr.key} ${r.pr.title}`, before: r.scoreBefore, after: r.score as number, tick: r.threshold })), 'No scored pull requests.')),
       distributionCard(DISTRIBUTION_TITLE, distribution(inWin))));
   paintTable();
+  // Not awaited: a long history must not delay the pull request list. The card is filled when the history arrives.
+  void data.loadScoreHistory(project.key, branch).catch(() => null).then((points) => lineCard.replaceWith(scoreLineCard(points, branch)));
 }

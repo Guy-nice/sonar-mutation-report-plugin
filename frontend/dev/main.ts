@@ -83,6 +83,19 @@ const whole: Record<string, Pick<import('../src/types').ProjectResult, 'gate' | 
 };
 for (const p of data.projects) Object.assign(p, whole[p.project.key] ?? { gate: null, main: null });
 
+// Main-branch score over time for the project page: it moves when a pull request is merged; the last value is queue-manager's main score (380 / 500).
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+data.history[''] = [[40, 64.2], [33, 64.2], [16, 68.5], [11, 71.9], [6, 71.9], [2, 76]].map(([days, score]) => ({ date: daysAgo(days), score }));
+// The other states of the score card: ?history=close (analyses a day apart, labels close together), ?history=none (no score yet), ?history=error (cannot be read), ?history=slow (loading for 5 s).
+const historyState = new URLSearchParams(location.search).get('history');
+if (historyState === 'close') data.history[''] = [[40, 64.2], [39, 70.5], [38, 66.1], [0, 76]].map(([days, score]) => ({ date: daysAgo(days), score }));
+if (historyState === 'none') data.history[''] = [];
+if (historyState === 'error') data.history[''] = null;
+if (historyState === 'slow') {
+  const read = data.loadScoreHistory.bind(data);
+  data.loadScoreHistory = async (key, branch) => { await new Promise((r) => setTimeout(r, 5000)); return read(key, branch); };
+}
+
 renderOverview(document.getElementById('overview')!, data, now);
 void renderProjectPage(document.getElementById('project')!, data, { kind: 'project', project: 'queue-manager' }, now);
 void renderProjectPage(document.getElementById('detail')!, data, { kind: 'pr', project: 'queue-manager', pr: '212' }, now);

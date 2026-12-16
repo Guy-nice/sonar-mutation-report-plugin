@@ -86,6 +86,7 @@ classDiagram
     +listPortfolios() PortfolioRef[]
     +loadProject(p) ProjectResult
     +loadPullRequest(key, pr) PrResult
+    +loadScoreHistory(key, branch) ScorePoint[]
     +loadFiles(key, pr) FileRow[]
     +loadSurvivors(key, pr) SurvivorRow[]
     +loadMetrics() MetricInfo[]
@@ -107,6 +108,7 @@ classDiagram
     +measures
   }
   class PullRequestRef { +key +title +branch +base +analysisDate }
+  class ScorePoint { +date +score }
   class FileRow
   class SurvivorRow
   DataSource <|.. SonarApi
@@ -118,7 +120,7 @@ classDiagram
 
 Rules:
 - Default threshold is 80 when `mutation_threshold` is missing. `thresholdAssumed` is then true.
-- Window is 30 days (`WINDOW_DAYS`).
+- Window is 30 days (`WINDOW_DAYS`), for pull request data. The score history of a branch (`ScorePoint[]`) is not windowed.
 - `ProjectResult.error` is set when loading fails. `prs` is then empty.
 
 ## 5.4 Sonar measures published

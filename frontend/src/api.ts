@@ -3,12 +3,14 @@ import { sonarBase } from './format';
 import { WINDOW_DAYS } from './model';
 import {
   DEFAULT_THRESHOLD, type DataSource, type PortfolioBreakdown, type PortfolioRef, type FileRow, type MetricInfo, type PrResult, type ProjectGate, type ProjectRef,
-  type ProjectResult, type PullRequestRef, type SurvivorRow,
+  type ProjectResult, type PullRequestRef, type ScorePoint, type SurvivorRow,
 } from './types';
 
 export const MAX_CONCURRENCY = 6;
 export const CACHE_TTL_MS = 5 * 60_000;
 export const PAGE_SIZE = 500;
+/** Most pages one list read takes: 100 000 items at PAGE_SIZE. A server that never ends its list must not loop for ever. */
+export const MAX_PAGES = 200;
 export const MAX_METRIC_KEYS = 50;
 export const SURVIVOR_RULES = 'external_mutation-report:survived,external_mutation-report:no-coverage';
 export const PR_METRICS = [
@@ -101,6 +103,7 @@ export class SonarApi implements DataSource {
   private async all<T, R>(path: string, params: Params, pick: (r: R) => T[]): Promise<T[]> {
     const out: T[] = [];
     for (let p = 1; ; p++) {
+      if (p > MAX_PAGES) throw new Error(`${path}: more than ${MAX_PAGES} pages, the list does not end`);
       const r = await this.get<R & { paging?: { total?: number } }>(path, { ...params, ps: PAGE_SIZE, p });
       const items = pick(r);
       out.push(...items);
@@ -279,6 +282,21 @@ export class SonarApi implements DataSource {
   async loadPullRequest(projectKey: string, prKey: string): Promise<PrResult | null> {
     const pr = (await this.pullRequests(projectKey)).find((p) => p.key === prKey);
     return pr ? this.prResult(projectKey, pr) : null;
+  }
+
+  async loadScoreHistory(projectKey: string, branch?: string): Promise<ScorePoint[] | null> {
+    type Point = { date?: string; value?: string };
+    try {
+      const points = await this.all<Point, { measures?: Array<{ history?: Point[] }> }>(
+        '/api/measures/search_history', { component: projectKey, branch, metrics: 'mutation_score' }, (r) => r.measures?.[0]?.history ?? []);
+      return points
+        .map((p) => ({ date: (p.date ?? '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'), score: Number.parseFloat(p.value ?? '') }))
+        .filter((p) => !Number.isNaN(p.score) && !Number.isNaN(new Date(p.date).getTime()))
+        // Sonar answers oldest first; the sort keeps the line right if a server does not.
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    } catch {
+      return null;
+    }
   }
 
   async loadFiles(projectKey: string, prKey: string): Promise<FileRow[]> {

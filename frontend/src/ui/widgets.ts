@@ -1,7 +1,7 @@
-import { fmtDuration, fmtInt, fmtPct, fmtPts } from '../format';
-import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
-import type { PrResult } from '../types';
-import { h, type Child } from './dom';
+import { fmtDate, fmtDuration, fmtInt, fmtPct, fmtPts } from '../format';
+import { BANDS, bandLabel, bandOf, gateScoreText, gateStatus, hasBefore, isFailing, isOpen, isPassing, lastUpdated, mean, scoreAxis, scoreChanges, spreadLabels, timeTicks, wasPassing, type Adoption, type Band, type Distribution, type GateStatus, type ProjectSummary } from '../model';
+import type { PrResult, ScorePoint } from '../types';
+import { h, svg, type Child } from './dom';
 
 /** Title and subtitle, the same on every page. `facts` are extra subtitle parts, e.g. "5 of 6 projects use mutation". */
 export function pageHeader(title: string, prs: PrResult[], ...facts: string[]): HTMLElement[] {
@@ -155,6 +155,84 @@ export function distributionCard(title: string, d: Distribution, emptyText = 'No
     h('div', { class: 'md-split' }, h('i', { class: 'ok', style: `width:${killed}%` }), h('i', { class: 'bad', style: `width:${alive}%` })),
     h('div', { class: 'md-splitcap' }, h('span', {}, `${killed.toFixed(0)}% killed`), h('span', {}, `${alive.toFixed(0)}% alive`)),
     d.other > 0 ? h('p', { class: 'md-note2' }, `${fmtInt(d.other)} more timed out, hit a memory error or have unknown status (not in the bar).`) : null);
+}
+
+/** Labels on the line: every change of the score when there are few, else the first and the last one. */
+const MAX_LINE_LABELS = 8;
+
+/** Space kept between two score labels, in pixels. */
+const LABEL_GAP = 4;
+
+/**
+ * Hides the score labels that would print on top of another one. The chart is as wide as its card, so how close two
+ * labels are is only known after layout: this reads the real positions (`spreadLabels` decides which label stays; the
+ * last label, the score now, always stays). Does nothing before layout, when every box is empty.
+ */
+export function hideCollidingLabels(root: Element): void {
+  const labels = [...root.querySelectorAll<SVGElement>('text.val')];
+  for (const l of labels) l.style.display = '';
+  const boxes = labels.map((l) => l.getBoundingClientRect());
+  if (boxes.every((b) => b.width === 0)) return;
+  const keep = new Set(spreadLabels(boxes.map((b) => b.left + b.width / 2), labels.map((_, i) => i), Math.max(...boxes.map((b) => b.width)) + LABEL_GAP));
+  labels.forEach((l, i) => { if (!keep.has(i)) l.style.display = 'none'; });
+}
+
+/**
+ * The `mutation_score` of a branch over its analyses, as one line: the score a merged pull request left there.
+ * A dot marks each analysis where the score changed. `points` is null when the history cannot be read and
+ * 'loading' while it is read. `branch` is undefined for the main branch.
+ */
+export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: string): HTMLElement {
+  const title = `Mutation score over time: ${branch ? `branch ${branch}` : 'main branch'}`;
+  const note = h('p', { class: 'md-note2' },
+    'The score of the branch at each analysis that Sonar keeps (measure mutation_score); the line is not limited to the last 30 days. '
+    + 'The score counts the files in the mutation report of that analysis: the whole repository only when the run mutated all of it. '
+    + 'A pull request changes it only after the merge, when the branch is analyzed again. '
+    + 'The vertical axis fits the scores shown, so read its labels. Dates are UTC, as on the other pages of this dashboard.');
+  if (points === 'loading') return card(title, 'line', h('p', { class: 'md-empty', 'data-line': 'loading' }, 'Loading the score history...'), note);
+  if (points === null) return card(title, 'line', h('p', { class: 'md-empty' }, 'The score history of this branch cannot be read.'), note);
+  if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'),
+    h('p', { class: 'md-muted', 'data-line': 'why-empty' }, 'The score comes from a mutation run that is published with its report on this branch. Pull request runs do not give the branch a score; a CI scan of the branch that passes the report, or a full run, does.'), note);
+
+  const H = 170, TOP = 22, BOTTOM = 26;
+  const times = points.map((p) => new Date(p.date).getTime());
+  const first = times[0], end = times[times.length - 1];
+  // x is a share of the chart width and y is in pixels: the chart fills its card at any width and the text keeps its size.
+  const xAt = (time: number) => (end > first ? ((time - first) / (end - first)) * 100 : 50);
+  const pct = (share: number) => `${share.toFixed(2)}%`;
+  const axis = scoreAxis(points);
+  const y = (score: number) => TOP + (1 - (Math.max(axis.min, Math.min(axis.max, score)) - axis.min) / (axis.max - axis.min)) * (H - TOP - BOTTOM);
+  const ticks = timeTicks(first, end).map((time) => ({ x: xAt(time), label: fmtDate(new Date(time).toISOString()) }));
+  // A short history gives the same date more than once: each date is written one time.
+  const dates = ticks.filter((t, i) => i === 0
+    || (i === ticks.length - 1 ? t.label !== ticks[0].label : t.label !== ticks[i - 1].label && t.label !== ticks[ticks.length - 1].label));
+  const changes = scoreChanges(points);
+  const labelled = changes.length <= MAX_LINE_LABELS ? changes : [changes[0], changes[changes.length - 1]];
+  const last = points[points.length - 1];
+  const since = points[changes[changes.length - 1]];
+  const previous = changes.length > 1 ? points[changes[changes.length - 2]] : null;
+
+  const el = card(title, 'line',
+    h('p', { class: 'md-line-now', 'data-line': 'now' },
+      h('b', {}, fmtPct(last.score)), ` since ${fmtDate(since.date)}`,
+      previous ? h('span', { class: 'md-muted' }, ` (previous score: ${fmtPct(previous.score)})`) : null),
+    h('div', { class: 'md-line' }, svg('svg', { height: H, role: 'img', 'aria-label': title },
+      ...axis.ticks.flatMap((v) => [
+        svg('line', { class: 'grid', x1: 0, x2: '100%', y1: y(v), y2: y(v) }),
+        svg('text', { class: 'axis', x: -6, y: y(v) + 4, 'text-anchor': 'end' }, `${v}%`)]),
+      // The line is in its own box that stretches with the width; its stroke does not scale (see the styles).
+      svg('svg', { viewBox: `0 0 100 ${H}`, preserveAspectRatio: 'none', width: '100%', height: H },
+        svg('polyline', { class: 'score', points: points.map((p, i) => `${xAt(times[i]).toFixed(2)},${y(p.score).toFixed(1)}`).join(' ') })),
+      ...changes.map((i) => svg('circle', { class: 'dot', 'data-point': fmtDate(points[i].date), cx: pct(xAt(times[i])), cy: y(points[i].score).toFixed(1), r: 3.5 },
+        svg('title', {}, `${fmtDate(points[i].date)}: ${fmtPct(points[i].score)}`))),
+      ...labelled.map((i) => svg('text', { class: 'val', x: pct(xAt(times[i])), y: (y(points[i].score) - 8).toFixed(1), 'text-anchor': 'middle' }, fmtPct(points[i].score))),
+      ...dates.map((t, i) => svg('text', { class: i === 0 || i === dates.length - 1 ? 'date' : 'date mid', x: pct(t.x), y: H - 6,
+        'text-anchor': dates.length === 1 ? (end > first ? 'start' : 'middle') : i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle' }, t.label)))),
+    note);
+  // The width of the card changes with the window: look again at every size.
+  const box = el.querySelector('.md-line');
+  if (box && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => hideCollidingLabels(box)).observe(box);
+  return el;
 }
 
 export function bandPill(score: number | null): HTMLElement {

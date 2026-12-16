@@ -34,6 +34,13 @@ export const CSS = `
 .md-split i{display:block;height:100%}.md-split .ok{background:${GREEN}}.md-split .bad{background:${CORAL}}
 .md-splitcap{display:flex;justify-content:space-between;font-size:11px;color:#4a5568;margin-top:14px}
 .md-note2{font-size:12px;color:#64748b;margin:10px 0 0}
+.md-line-now{margin:0 0 6px;font-size:13px}.md-line-now b{font-size:22px;margin-right:6px}
+.md-line{padding:0 44px 0 40px}
+.md-line svg{display:block;width:100%;overflow:visible}
+.md-line .grid{stroke:#e2e8f0;stroke-width:1}
+.md-line .score{fill:none;stroke:${GREEN};stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.md-line .dot{fill:${GREEN_DARK}}
+.md-line text{font-size:11px;fill:#64748b}.md-line text.val{fill:#1a202c;font-weight:600}
 .md-table{width:100%;border-collapse:collapse;font-size:13px}
 .md-table th{text-align:left;padding:10px 8px;border-bottom:2px solid #e2e8f0;color:#64748b;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;user-select:none}
 .md-table th.sortable{cursor:pointer}.md-table th.sortable:hover{color:#1a202c}
@@ -106,6 +113,7 @@ export const CSS = `
 .md-table td.md-dim{color:#94a3b8}
 .md-table tr.md-sum td{border-top:2px solid #e2e8f0;border-bottom:0;font-weight:700;background:#f1f5f9}
 @media (max-width:900px){.md-kpis{grid-template-columns:repeat(2,1fr)}.md-cards{grid-template-columns:1fr}.md{padding:16px}}
+@media (max-width:560px){.md-line text.mid{display:none}}
 `;
 
 export function injectStyles(doc: Document = document): void {

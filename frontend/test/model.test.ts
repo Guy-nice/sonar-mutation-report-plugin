@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BANDS, adoption, bandLabel, bandOf, change, distribution, gateScoreText, gateStatus, prGateStatus, groupByPortfolio, hasBefore, isLive, lastUpdated,
-  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, sortFilesWeakestFirst, sortProjects, summarizeOverview, summarizeProject, wasPassing,
+  inWindow, isFailing, isNoPrAnalysis, isOpen, isPassing, mean, overallOf, round1, scoreAxis, scoreChanges, sortFilesWeakestFirst, spreadLabels, sortProjects, summarizeOverview, summarizeProject, timeTicks, wasPassing,
 } from '../src/model';
 import type { FileRow, PortfolioRef } from '../src/types';
 import { NOW, gate, improved, mainMeasures, makePr, noData, project } from './fixtures';
@@ -85,6 +85,90 @@ describe('before and after the agent', () => {
     expect(wasPassing(improved('1', 80, 90, 1))).toBe(true);
     expect(wasPassing(improved('1', 79.9, 90, 1))).toBe(false);
     expect(wasPassing(makePr('1'))).toBe(false);
+  });
+});
+
+describe('scoreChanges: the analyses of a branch where its score changed', () => {
+  const at = (...scores: number[]) => scores.map((score, i) => ({ date: `2026-09-${String(10 + i).padStart(2, '0')}T08:00:00Z`, score }));
+
+  it('gives the first analysis and each one with another score than the one before', () => {
+    expect(scoreChanges(at(77.8, 77.8, 88.1, 88.1, 77.8))).toEqual([0, 2, 4]);
+    expect(scoreChanges(at(61))).toEqual([0]);
+    expect(scoreChanges([])).toEqual([]);
+  });
+
+  it('compares the one-decimal values shown: 88.14 after 88.1 is no change, 88.15 is', () => {
+    expect(scoreChanges(at(88.1, 88.14))).toEqual([0]);
+    expect(scoreChanges(at(88.1, 88.15))).toEqual([0, 1]);
+  });
+});
+
+describe('scoreAxis: the range of the score axis of a line', () => {
+  const at = (...scores: number[]) => scores.map((score, i) => ({ date: `2026-09-${String(10 + i).padStart(2, '0')}T08:00:00Z`, score }));
+
+  it('is around the scores on multiples of 10, so a change from 64% to 76% is not flat', () => {
+    expect(scoreAxis(at(64.2, 68.5, 71.9, 76.0))).toEqual({ min: 60, max: 80, ticks: [60, 70, 80] });
+    expect(scoreAxis(at(50.7, 83.9))).toEqual({ min: 50, max: 90, ticks: [50, 60, 70, 80, 90] });
+  });
+
+  it('is at least 20 points wide, so a small change does not fill the chart', () => {
+    expect(scoreAxis(at(64, 66))).toMatchObject({ min: 60, max: 80 });
+    expect(scoreAxis(at(88.1))).toMatchObject({ min: 80, max: 100 });
+    expect(scoreAxis(at(80, 80))).toMatchObject({ min: 70, max: 90 });
+  });
+
+  it('stays inside 0 to 100', () => {
+    expect(scoreAxis(at(95, 97))).toEqual({ min: 80, max: 100, ticks: [80, 90, 100] });
+    expect(scoreAxis(at(100))).toMatchObject({ min: 80, max: 100 });
+    expect(scoreAxis(at(0, 3))).toEqual({ min: 0, max: 20, ticks: [0, 10, 20] });
+    expect(scoreAxis(at(-5, 130))).toMatchObject({ min: 0, max: 100 });
+  });
+
+  it('a long axis is labelled at its two ends and in the middle', () => {
+    expect(scoreAxis(at(0, 100)).ticks).toEqual([0, 50, 100]);
+    expect(scoreAxis(at(12, 95))).toEqual({ min: 10, max: 100, ticks: [10, 55, 100] });
+    expect(scoreAxis([])).toEqual({ min: 0, max: 100, ticks: [0, 50, 100] });
+  });
+});
+
+describe('spreadLabels: labels that do not print on top of each other', () => {
+  it('keeps every label when they are far enough apart', () => {
+    expect(spreadLabels([0, 100, 200], [0, 1, 2], 40)).toEqual([0, 1, 2]);
+  });
+
+  it('drops a label that is closer than the gap to the one before it', () => {
+    expect(spreadLabels([0, 100, 120, 300], [0, 1, 2, 3], 40)).toEqual([0, 1, 3]);
+  });
+
+  it('keeps the last label (the score now) and drops the earlier one that is too close to it', () => {
+    expect(spreadLabels([0, 200, 220], [0, 1, 2], 40)).toEqual([0, 2]);
+    expect(spreadLabels([0, 200, 215, 220], [0, 1, 2, 3], 40)).toEqual([0, 3]);
+  });
+
+  it('keeps only the last label when every label is within the gap of it', () => {
+    expect(spreadLabels([100, 110], [0, 1], 40)).toEqual([1]);
+    expect(spreadLabels([5, 5], [0, 1], 40)).toEqual([1]);
+  });
+
+  it('a gap of exactly the minimum is kept', () => {
+    expect(spreadLabels([0, 40], [0, 1], 40)).toEqual([0, 1]);
+  });
+
+  it('a single or no label stays as it is', () => {
+    expect(spreadLabels([10], [0], 40)).toEqual([0]);
+    expect(spreadLabels([], [], 40)).toEqual([]);
+  });
+});
+
+describe('timeTicks: the times of the date labels of a line', () => {
+  it('gives the first time, the last time and evenly spaced times between them', () => {
+    expect(timeTicks(0, 400)).toEqual([0, 100, 200, 300, 400]);
+    expect(timeTicks(0, 100, 3)).toEqual([0, 50, 100]);
+  });
+
+  it('gives one time when the analyses do not span any time', () => {
+    expect(timeTicks(5, 5)).toEqual([5]);
+    expect(timeTicks(9, 3)).toEqual([9]);
   });
 });
 
