@@ -9,6 +9,8 @@ import {
 export const MAX_CONCURRENCY = 6;
 export const CACHE_TTL_MS = 5 * 60_000;
 export const PAGE_SIZE = 500;
+/** Most pages one list read takes: 100 000 items at PAGE_SIZE. A server that never ends its list must not loop for ever. */
+export const MAX_PAGES = 200;
 export const MAX_METRIC_KEYS = 50;
 export const SURVIVOR_RULES = 'external_mutation-report:survived,external_mutation-report:no-coverage';
 export const PR_METRICS = [
@@ -101,6 +103,7 @@ export class SonarApi implements DataSource {
   private async all<T, R>(path: string, params: Params, pick: (r: R) => T[]): Promise<T[]> {
     const out: T[] = [];
     for (let p = 1; ; p++) {
+      if (p > MAX_PAGES) throw new Error(`${path}: more than ${MAX_PAGES} pages, the list does not end`);
       const r = await this.get<R & { paging?: { total?: number } }>(path, { ...params, ps: PAGE_SIZE, p });
       const items = pick(r);
       out.push(...items);
