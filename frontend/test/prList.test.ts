@@ -132,6 +132,7 @@ describe('PR list', () => {
       await render(data());
       expect(line().querySelector('.md-note2')?.textContent).toContain('the whole repository only when the run mutated all of it');
       expect(line().querySelector('.md-note2')?.textContent).toContain('not limited to the last 30 days');
+      expect(line().querySelector('.md-note2')?.textContent).toContain('Dates are UTC');
     });
 
     it('labels only the first and the last change when the score changed many times', async () => {
