@@ -174,7 +174,8 @@ export function scoreLineCard(points: ScorePoint[] | null | 'loading', branch?: 
     + 'The vertical axis fits the scores shown, so read its labels. Dates are UTC, as on the other pages of this dashboard.');
   if (points === 'loading') return card(title, 'line', h('p', { class: 'md-empty', 'data-line': 'loading' }, 'Loading the score history...'), note);
   if (points === null) return card(title, 'line', h('p', { class: 'md-empty' }, 'The score history of this branch cannot be read.'), note);
-  if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'), note);
+  if (points.length === 0) return card(title, 'line', h('p', { class: 'md-empty' }, 'This branch has no analysis with a mutation score yet.'),
+    h('p', { class: 'md-muted', 'data-line': 'why-empty' }, 'The score comes from a mutation run that is published with its report on this branch. Pull request runs do not give the branch a score; a CI scan of the branch that passes the report, or a full run, does.'), note);
 
   const H = 170, TOP = 22, BOTTOM = 26;
   const times = points.map((p) => new Date(p.date).getTime());

@@ -36,6 +36,11 @@ describe('overview and project page share one design', () => {
     expect(shape(a).cards).toEqual(['details', 'distribution', 'scores']);
   });
 
+  it('only the project page has the score line card: the shared-cards check above leaves it out, so this one keeps it from spreading or going missing', () => {
+    expect(a.querySelectorAll('[data-card="line"]')).toHaveLength(0);
+    expect(b.querySelectorAll('[data-card="line"]')).toHaveLength(1);
+  });
+
   it('same tile values for the same PRs', () => {
     const values = (r: HTMLElement) => [...r.querySelectorAll('[data-tile]')].map((t) => t.textContent);
     expect(values(a)).toEqual(values(b));

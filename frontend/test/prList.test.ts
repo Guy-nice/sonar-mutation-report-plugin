@@ -115,6 +115,7 @@ describe('PR list', () => {
     it('a branch with no mutation score gets a message, no chart', async () => {
       await render(data());
       expect(line().textContent).toContain('no analysis with a mutation score yet');
+      expect(line().querySelector('[data-line="why-empty"]')?.textContent).toContain('published with its report on this branch');
       expect(line().querySelector('svg')).toBeNull();
     });
 
